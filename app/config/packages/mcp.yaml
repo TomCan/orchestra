@@ -1,0 +1,7 @@
+mcp:
+    servers:
+        agent:
+            # Tools used by agents (external harnesses) to read/update tasks.
+            registry: 'App\Mcp\'
+            http:
+                path: /mcp
