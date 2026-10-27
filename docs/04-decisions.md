@@ -1,0 +1,47 @@
+# Decisions, open questions, milestones
+
+## Decided (with the user, 2026-10-27)
+| # | Decision |
+|---|---|
+| D1 | Symfony + Symfony AI are mandatory; learning is a primary goal. |
+| D2 | **Two runner types behind one `AgentRunner` port**: native Symfony AI Agent, and external CLI harness (Claude Code first; Hermes/Pi later). |
+| D3 | The app is an **MCP server** (`symfony/mcp-bundle`, HTTP, per-run bearer token); external harnesses and humans-as-agents use it to read/update tasks. Native agents use equivalent `#[AsTool]` wrappers over the same services. |
+| D4 | **Doctrine on SQLite**, **Messenger (doctrine transport)** for the run queue, **Scheduler** for heartbeats. |
+| D5 | UI: **minimal Twig + Turbo**. |
+| D6 | Single company for v1, no budgets/plugins/S3. |
+| D7 | Orchestra is its own product; earlier inspiration is no spec. A video-production pipeline is just one example company users could build. |
+| D8 | The product is a **framework for designing your own company** (roles, hierarchy, workflows as user data, optionally via an onboarding interview). Delegation of a request to the right person is the core feature. No domain-specific code. |
+| D9 | **Harness/provider flexibility is a first-class requirement**: `symfony_ai` adapter (OpenAI-compatible, Ollama, Anthropic, ... by config) and a generic `cli` adapter with profiles (Claude Code, opencode, Hermes, Pi). |
+| D10 | Claude Code runs on the user's **manually authenticated subscription login**; the app never touches credentials or API keys for it. Quota exhaustion is a first-class run state (`parked`). |
+| D11 | Secondary goal: exercise Symfony AI pre-1.0 (hackathon timing), keep `docs/upstream-notes.md` for feedback and contribution candidates. |
+
+## Assumptions I made (shout if wrong)
+- Single user, local-only, one company per install in v1 (model keeps `Company` explicit); human auth is a simple login or none on loopback.
+- Task is the single coordination primitive; agent-to-agent "direct" messages are chat-kind tasks.
+- Hiring requires human approval by default (configurable).
+- Docs and artifacts live on local disk under `var/storage/<task-key>/`, metadata in DB.
+- Managers may create and assign tasks within their own subtree without approval.
+- Symfony 8.x or latest stable on PHP 8.5.
+- A review/QA gate is **not** a special v1 feature; it is expressible as a workflow rule (`in_review` assigned to a reviewer role).
+
+## Open questions
+1. **OpenAI-compatible endpoint**: what base URL/models do you have in mind for first tests (and is tool-calling supported there)? Native agents depend on it; I'll verify the Symfony AI OpenAI bridge accepts a custom base URL.
+2. **Workspaces**: should each agent get its own working directory, optionally a git repo/worktree? Needed for coding-style companies; skippable for knowledge work. (Proposal: optional per-agent `workspace` path, default none.)
+3. **First demo company**: to validate genericity I suggest two from day one: a 4-person SWE firm and one deliberately different (e.g. a small research/editorial office). OK?
+4. **Onboarding interview timing**: M2 (early, as a Symfony AI showcase) or later once the core works (proposed M5)?
+5. **Repo**: `git init` and commit the docs now?
+
+## Milestones (proposal)
+- **M0 Skeleton**: Symfony app, Doctrine/SQLite, Messenger, Symfony AI + MCP bundles installed, health page.
+- **M1 Core domain + CLI**: Agent, Task (parent/blocks), Comment, Document, status workflow; console commands; activity log.
+- **M2 `symfony_ai` adapter**: Wakeup → run → Symfony AI Agent with `#[AsTool]` tools on a configurable (OpenAI-compatible) platform; run events; one agent completes a task.
+- **M3 MCP server + `cli` adapter**: per-run tokens, MCP tools, generic CLI adapter with `claude_code` profile (manual login), then a second profile (opencode/Hermes/Pi) to prove the abstraction.
+- **M4 Delegation & workflow**: root/triage agent delegates via `list_agents` + subtasks, manager subtrees, status-triggered runs, unblock wake-ups, workflow rules as data, hire approval.
+- **M5 Company design**: template import/export, onboarding interview agent producing a structured `CompanyBlueprint`; two example companies (see open question 3).
+- **M6 UI**: board, task detail with live run panel, agent/org chart pages, approvals inbox.
+- **M7 Extras**: heartbeat timers/routines, cost metrics, resumable sessions, vector memory (`ai-store`), Ollama/other providers, upstream contributions.
+
+UI (M6) can slip earlier if console-only gets painful; the console commands stay as the test surface regardless.
+
+## Learning checklist (Symfony AI)
+Platform bridges · Agent + tools · `ToolCallRequested` events for approvals · Subagent-as-tool · MessageStore (Doctrine) · MCP server (HTTP, security) · MCP client from an agent · Store/RAG · Mate for dev workflow · testing with mock platform/agent.
