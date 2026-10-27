@@ -14,6 +14,12 @@
 | D9 | **Harness/provider flexibility is a first-class requirement**: `symfony_ai` adapter (OpenAI-compatible, Ollama, Anthropic, ... by config) and a generic `cli` adapter with profiles (Claude Code, opencode, Hermes, Pi). |
 | D10 | Claude Code runs on the user's **manually authenticated subscription login**; the app never touches credentials or API keys for it. Quota exhaustion is a first-class run state (`parked`). |
 | D11 | Secondary goal: exercise Symfony AI pre-1.0 (hackathon timing), keep `docs/upstream-notes.md` for feedback and contribution candidates. |
+| D12 | Agent harness config is an `adapter` key plus an `adapterConfig` JSON on the Agent, described by each `AgentRunner::configFields()` (the hire form and validation are generated from it). New harness = new runner class, no schema change. |
+| D13 | Onboarding has two equal paths: add agents manually, or hire a **business consultant** from an agent template (`resources/agent_templates/`). A template only pre-fills the ordinary hire form; the result is a normal agent. Pulled forward from M5. |
+| D14 | Company text fields (mission, values, goals, targets) are free-form markdown; they are the top of the goal cascade and what the consultant fills in. |
+| D15 | `AgentRunner::run(RunContext): RunResult` never throws for run-level failures; it returns `succeeded\|failed\|parked`. `claude_code` runs `claude -p --output-format json` with the prompt on stdin, `--append-system-prompt`, `--mcp-config` (HTTP, signed bearer) + `--strict-mcp-config`, and `ANTHROPIC_API_KEY` unset so the subscription login is always used. |
+| D16 | MCP auth: stateless signed run tokens (`RunTokenManager`, HMAC with `APP_SECRET`, agent id + expiry), checked by a `mcp` firewall; the caller becomes an `AgentUser`. To be replaced by DB-bound per-run tokens when `Run` exists. |
+| D17 | Company tools (`get_company`, `update_company`) are one `CompanyProfile` service exposed as `#[McpTool]` (external harnesses) and `#[AsTool]` (native agents). |
 
 ## Assumptions I made (shout if wrong)
 - Single user, local-only, one company per install in v1 (model keeps `Company` explicit); human auth is a simple login or none on loopback.

@@ -1,0 +1,186 @@
+<?php
+
+namespace App\Entity;
+
+use App\Repository\AgentRepository;
+use Doctrine\ORM\Mapping as ORM;
+use Symfony\Component\Validator\Constraints as Assert;
+
+#[ORM\Entity(repositoryClass: AgentRepository::class)]
+class Agent
+{
+    #[ORM\Id]
+    #[ORM\GeneratedValue]
+    #[ORM\Column]
+    private ?int $id = null;
+
+    #[ORM\ManyToOne]
+    #[ORM\JoinColumn(nullable: false)]
+    private Company $company;
+
+    #[ORM\Column(length: 120)]
+    #[Assert\NotBlank]
+    #[Assert\Length(max: 120)]
+    private string $name = '';
+
+    /** Job title shown in the org chart, e.g. "Backend developer". */
+    #[ORM\Column(length: 120)]
+    #[Assert\NotBlank]
+    #[Assert\Length(max: 120)]
+    private string $title = '';
+
+    /** What this agent is responsible for; delegation/routing decisions are based on it. */
+    #[ORM\Column(type: 'text')]
+    #[Assert\NotBlank]
+    private string $responsibilities = '';
+
+    /** Markdown system instructions. */
+    #[ORM\Column(type: 'text')]
+    private string $instructions = '';
+
+    #[ORM\ManyToOne]
+    #[ORM\JoinColumn(onDelete: 'SET NULL')]
+    private ?Agent $reportsTo = null;
+
+    /** Key of the AgentRunner that executes this agent (e.g. "symfony_ai", "claude_code"). */
+    #[ORM\Column(length: 40)]
+    #[Assert\NotBlank]
+    private string $adapter = '';
+
+    /**
+     * Adapter-specific settings, validated against the adapter's config fields.
+     *
+     * @var array<string, mixed>
+     */
+    #[ORM\Column(type: 'json')]
+    private array $adapterConfig = [];
+
+    #[ORM\Column(enumType: AgentStatus::class)]
+    private AgentStatus $status = AgentStatus::Active;
+
+    #[ORM\Column]
+    private \DateTimeImmutable $createdAt;
+
+    public function __construct(Company $company)
+    {
+        $this->company = $company;
+        $this->createdAt = new \DateTimeImmutable();
+    }
+
+    public function getId(): ?int
+    {
+        return $this->id;
+    }
+
+    public function getCompany(): Company
+    {
+        return $this->company;
+    }
+
+    public function getName(): string
+    {
+        return $this->name;
+    }
+
+    public function setName(string $name): static
+    {
+        $this->name = $name;
+
+        return $this;
+    }
+
+    public function getTitle(): string
+    {
+        return $this->title;
+    }
+
+    public function setTitle(string $title): static
+    {
+        $this->title = $title;
+
+        return $this;
+    }
+
+    public function getResponsibilities(): string
+    {
+        return $this->responsibilities;
+    }
+
+    public function setResponsibilities(string $responsibilities): static
+    {
+        $this->responsibilities = $responsibilities;
+
+        return $this;
+    }
+
+    public function getInstructions(): string
+    {
+        return $this->instructions;
+    }
+
+    public function setInstructions(string $instructions): static
+    {
+        $this->instructions = $instructions;
+
+        return $this;
+    }
+
+    public function getReportsTo(): ?Agent
+    {
+        return $this->reportsTo;
+    }
+
+    public function setReportsTo(?Agent $reportsTo): static
+    {
+        $this->reportsTo = $reportsTo;
+
+        return $this;
+    }
+
+    public function getAdapter(): string
+    {
+        return $this->adapter;
+    }
+
+    public function setAdapter(string $adapter): static
+    {
+        $this->adapter = $adapter;
+
+        return $this;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function getAdapterConfig(): array
+    {
+        return $this->adapterConfig;
+    }
+
+    /**
+     * @param array<string, mixed> $adapterConfig
+     */
+    public function setAdapterConfig(array $adapterConfig): static
+    {
+        $this->adapterConfig = $adapterConfig;
+
+        return $this;
+    }
+
+    public function getStatus(): AgentStatus
+    {
+        return $this->status;
+    }
+
+    public function setStatus(AgentStatus $status): static
+    {
+        $this->status = $status;
+
+        return $this;
+    }
+
+    public function getCreatedAt(): \DateTimeImmutable
+    {
+        return $this->createdAt;
+    }
+}

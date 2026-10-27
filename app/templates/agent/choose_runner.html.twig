@@ -1,0 +1,19 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}New agent · Orchestra{% endblock %}
+
+{% block body %}
+    <h1>New agent{% if template %}: {{ template.label }}{% endif %}</h1>
+    <p>Which harness should run this agent?</p>
+    {% for key, runner in runners %}
+        <div class="card">
+            <strong>{{ runner.label }}</strong>
+            <p><a class="btn" href="{{ path('agent_new_form', {adapter: key, template: template ? template.key : null}) }}">Use {{ runner.label }}</a></p>
+        </div>
+    {% endfor %}
+    {% if not template %}
+        <p class="muted">Or start from a template:
+            {% for t in templates %}<a href="{{ path('agent_new', {template: t.key}) }}">{{ t.label }}</a>{% endfor %}
+        </p>
+    {% endif %}
+{% endblock %}

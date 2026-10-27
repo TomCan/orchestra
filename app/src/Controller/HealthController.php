@@ -9,7 +9,7 @@ use Symfony\Component\Routing\Attribute\Route;
 
 final class HealthController extends AbstractController
 {
-    #[Route('/', name: 'health')]
+    #[Route('/health', name: 'health')]
     public function __invoke(HealthCheck $healthCheck): Response
     {
         return $this->render('health/index.html.twig', ['checks' => $healthCheck->run()]);

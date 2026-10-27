@@ -1,0 +1,78 @@
+<?php
+
+namespace App\Tests\Controller;
+
+use App\Entity\Agent;
+use App\Entity\Company;
+use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\Tools\SchemaTool;
+use Symfony\Bundle\FrameworkBundle\KernelBrowser;
+use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+
+final class OnboardingTest extends WebTestCase
+{
+    private KernelBrowser $client;
+    private EntityManagerInterface $em;
+
+    protected function setUp(): void
+    {
+        $this->client = static::createClient();
+        $this->em = static::getContainer()->get(EntityManagerInterface::class);
+        $tool = new SchemaTool($this->em);
+        $metadata = $this->em->getMetadataFactory()->getAllMetadata();
+        $tool->dropSchema($metadata);
+        $tool->createSchema($metadata);
+    }
+
+    public function testFirstRunLeadsToCompanySetup(): void
+    {
+        $this->client->request('GET', '/');
+        self::assertResponseRedirects('/company');
+    }
+
+    public function testCompanyThenConsultantThenManualAgent(): void
+    {
+        // 1. company
+        $this->client->request('GET', '/company');
+        $this->client->submitForm('Save', ['company[name]' => 'Acme']);
+        self::assertResponseRedirects('/agents');
+        self::assertInstanceOf(Company::class, $this->em->getRepository(Company::class)->findOneBy([]));
+
+        // 2. consultant from template on Claude Code
+        $crawler = $this->client->request('GET', '/agents/new?template=business-consultant');
+        $this->client->click($crawler->selectLink('Use Claude Code (CLI)')->link());
+        self::assertSelectorExists('textarea[name="agent[instructions]"]');
+        self::assertStringContainsString('business consultant', $this->client->getCrawler()->filter('textarea[name="agent[instructions]"]')->text());
+        $this->client->submitForm('Save', ['agent[adapterConfig][model]' => 'sonnet']);
+        self::assertResponseRedirects('/agents');
+
+        $consultant = $this->em->getRepository(Agent::class)->findOneBy(['name' => 'Consultant']);
+        self::assertSame('claude_code', $consultant->getAdapter());
+        self::assertSame(['model' => 'sonnet', 'permissionMode' => 'acceptEdits'], $consultant->getAdapterConfig());
+
+        // 3. manual native agent reporting to the consultant
+        $this->client->request('GET', '/agents/new/symfony_ai');
+        $this->client->submitForm('Save', [
+            'agent[name]' => 'Writer',
+            'agent[title]' => 'Copywriter',
+            'agent[responsibilities]' => 'Writes copy',
+            'agent[reportsTo]' => $consultant->getId(),
+            'agent[adapterConfig][platform]' => 'generic.default',
+            'agent[adapterConfig][model]' => 'llama3.1',
+        ]);
+        self::assertResponseRedirects('/agents');
+        $writer = $this->em->getRepository(Agent::class)->findOneBy(['name' => 'Writer']);
+        self::assertSame($consultant->getId(), $writer->getReportsTo()->getId());
+        self::assertSame(50, $writer->getAdapterConfig()['maxToolCalls']);
+    }
+
+    public function testNativeAgentRequiresPlatformAndModel(): void
+    {
+        $this->client->request('GET', '/company');
+        $this->client->submitForm('Save', ['company[name]' => 'Acme']);
+
+        $this->client->request('GET', '/agents/new/symfony_ai');
+        $this->client->submitForm('Save', ['agent[name]' => 'X', 'agent[title]' => 'X', 'agent[responsibilities]' => 'X']);
+        self::assertResponseStatusCodeSame(422);
+    }
+}

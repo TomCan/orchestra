@@ -10,6 +10,7 @@
         "doctrine/doctrine-bundle": "^3.3",
         "doctrine/doctrine-migrations-bundle": "^4.0",
         "doctrine/orm": "^3.7",
+        "nyholm/psr7": "^1.8",
         "symfony/ai-agent": "1.0.0-BETA1",
         "symfony/ai-anthropic-platform": "1.0.0-BETA1",
         "symfony/ai-bundle": "1.0.0-BETA1",
@@ -19,13 +20,18 @@
         "symfony/doctrine-messenger": "8.1.*",
         "symfony/dotenv": "8.1.*",
         "symfony/flex": "^2",
+        "symfony/form": "8.1.*",
         "symfony/framework-bundle": "8.1.*",
         "symfony/mcp-bundle": "1.0.0-BETA1",
         "symfony/messenger": "8.1.*",
         "symfony/process": "8.1.*",
         "symfony/runtime": "8.1.*",
         "symfony/scheduler": "8.1.*",
+        "symfony/security-bundle": "8.1.*",
+        "symfony/security-csrf": "8.1.*",
         "symfony/twig-bundle": "8.1.*",
+        "symfony/uid": "8.1.*",
+        "symfony/validator": "8.1.*",
         "symfony/workflow": "8.1.*",
         "symfony/yaml": "8.1.*"
     },
@@ -80,5 +86,10 @@
             "allow-contrib": false,
             "require": "8.1.*"
         }
+    },
+    "require-dev": {
+        "phpunit/phpunit": "^13.4",
+        "symfony/browser-kit": "8.1.*",
+        "symfony/css-selector": "8.1.*"
     }
 }

@@ -1,23 +1,38 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
     <head>
         <meta charset="UTF-8">
-        <title>{% block title %}Welcome!{% endblock %}</title>
-        <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 128 128%22><text y=%221.2em%22 font-size=%2296%22>⚫️</text><text y=%221.3em%22 x=%220.2em%22 font-size=%2276%22 fill=%22%23fff%22>sf</text></svg>">
-        {% block stylesheets %}
-        {% endblock %}
-
-        {% block javascripts %}
-        {% endblock %}
-
-        {% set frankenphp_hot_reload = app.request.server.get('FRANKENPHP_HOT_RELOAD') %}
-        {% if frankenphp_hot_reload %}
-        <meta name="frankenphp-hot-reload:url" content="{{ frankenphp_hot_reload }}">
-        <script src="https://cdn.jsdelivr.net/npm/idiomorph"></script>
-        <script src="https://cdn.jsdelivr.net/npm/frankenphp-hot-reload/+esm" type="module"></script>
-        {% endif %}
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>{% block title %}Orchestra{% endblock %}</title>
+        <style>
+            body { font: 16px/1.5 system-ui, sans-serif; max-width: 52rem; margin: 0 auto; padding: 1rem; color: #1b1f24; }
+            nav { display: flex; gap: 1rem; padding-bottom: .75rem; border-bottom: 1px solid #d0d7de; margin-bottom: 1.5rem; }
+            nav strong { margin-right: auto; }
+            table { border-collapse: collapse; width: 100%; }
+            td, th { text-align: left; padding: .4rem .6rem; border-bottom: 1px solid #eaeef2; vertical-align: top; }
+            form div { margin-bottom: 1rem; }
+            label { display: block; font-weight: 600; }
+            input[type=text], input[type=number], select, textarea { width: 100%; box-sizing: border-box; font: inherit; padding: .4rem; }
+            textarea { font-family: ui-monospace, monospace; font-size: .9rem; }
+            .form-help, .muted { color: #59636e; font-size: .875rem; }
+            .form-error, .form-error-message, li:has(> .form-error-message) { color: #cf222e; }
+            ul { padding-left: 1.2rem; }
+            .btn, button { display: inline-block; padding: .45rem .9rem; border: 1px solid #1f6feb; background: #1f6feb; color: #fff; border-radius: 6px; text-decoration: none; font: inherit; cursor: pointer; }
+            .btn.secondary { background: #fff; color: #1f6feb; }
+            .flash { padding: .6rem 1rem; background: #dafbe1; border-radius: 6px; margin-bottom: 1rem; }
+            .card { border: 1px solid #d0d7de; border-radius: 8px; padding: 1rem; margin-bottom: 1rem; }
+        </style>
     </head>
     <body>
+        <nav>
+            <strong>Orchestra</strong>
+            <a href="{{ path('agent_index') }}">Agents</a>
+            <a href="{{ path('company_edit') }}">Company</a>
+            <a href="{{ path('health') }}">Health</a>
+        </nav>
+        {% for message in app.flashes('success') %}
+            <div class="flash">{{ message }}</div>
+        {% endfor %}
         {% block body %}{% endblock %}
     </body>
 </html>

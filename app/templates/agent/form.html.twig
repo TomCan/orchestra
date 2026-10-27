@@ -1,0 +1,8 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}{{ agent.id ? 'Edit' : 'New' }} agent · Orchestra{% endblock %}
+
+{% block body %}
+    <h1>{{ agent.id ? 'Edit ' ~ agent.name : 'New agent' }} <span class="muted">· {{ runner.label }}</span></h1>
+    {{ form(form) }}
+{% endblock %}

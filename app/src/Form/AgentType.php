@@ -1,0 +1,64 @@
+<?php
+
+namespace App\Form;
+
+use App\Entity\Agent;
+use App\Runner\AgentRunner;
+use Symfony\Bridge\Doctrine\Form\Type\EntityType;
+use Symfony\Component\Form\AbstractType;
+use Symfony\Component\Form\Extension\Core\Type\ChoiceType;
+use Symfony\Component\Form\Extension\Core\Type\FormType;
+use Symfony\Component\Form\Extension\Core\Type\IntegerType;
+use Symfony\Component\Form\Extension\Core\Type\TextareaType;
+use Symfony\Component\Form\Extension\Core\Type\SubmitType;
+use Symfony\Component\Form\Extension\Core\Type\TextType;
+use Symfony\Component\Form\FormBuilderInterface;
+use Symfony\Component\OptionsResolver\OptionsResolver;
+use Symfony\Component\Validator\Constraints\NotBlank;
+
+/**
+ * The adapter settings sub-form is generated from the runner's config fields.
+ */
+final class AgentType extends AbstractType
+{
+    public function buildForm(FormBuilderInterface $builder, array $options): void
+    {
+        /** @var AgentRunner $runner */
+        $runner = $options['runner'];
+
+        $builder
+            ->add('name', TextType::class)
+            ->add('title', TextType::class, ['help' => 'Job title in the org chart'])
+            ->add('responsibilities', TextareaType::class, ['attr' => ['rows' => 3], 'help' => 'What work should be routed to this agent? Delegation is based on this text.'])
+            ->add('instructions', TextareaType::class, ['required' => false, 'empty_data' => '', 'attr' => ['rows' => 14], 'help' => 'Markdown system instructions'])
+            ->add('reportsTo', EntityType::class, [
+                'class' => Agent::class,
+                'choices' => $options['reports_to_choices'],
+                'choice_label' => static fn (Agent $a) => sprintf('%s (%s)', $a->getName(), $a->getTitle()),
+                'required' => false,
+                'placeholder' => '— nobody (top of the org chart) —',
+                'label' => 'Reports to',
+            ])
+        ;
+
+        $config = $builder->create('adapterConfig', FormType::class, ['label' => $runner->label().' settings']);
+        foreach ($runner->configFields() as $field) {
+            $constraints = $field->required ? [new NotBlank()] : [];
+            $fieldOptions = ['label' => $field->label, 'required' => $field->required, 'help' => $field->help, 'constraints' => $constraints];
+            match ($field->type) {
+                'integer' => $config->add($field->name, IntegerType::class, $fieldOptions),
+                'choice' => $config->add($field->name, ChoiceType::class, $fieldOptions + ['choices' => $field->choices, 'placeholder' => $field->required ? 'Choose…' : false]),
+                default => $config->add($field->name, TextType::class, $fieldOptions),
+            };
+        }
+        $builder->add($config);
+        $builder->add('save', SubmitType::class, ['label' => 'Save']);
+    }
+
+    public function configureOptions(OptionsResolver $resolver): void
+    {
+        $resolver->setRequired(['runner', 'reports_to_choices']);
+        $resolver->setAllowedTypes('runner', AgentRunner::class);
+        $resolver->setDefaults(['data_class' => Agent::class, 'reports_to_choices' => []]);
+    }
+}

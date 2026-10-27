@@ -1,0 +1,34 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Agents · Orchestra{% endblock %}
+
+{% block body %}
+    <h1>{{ company.name }}</h1>
+    {% if company.mission %}<p class="muted">{{ company.mission }}</p>{% endif %}
+
+    {% if agents is empty %}
+        <div class="card">
+            <h2>Hire your first agent</h2>
+            <p>Define the company yourself, or let a business consultant agent interview you about mission, values, goals and targets, and propose the team.</p>
+            <p>
+                <a class="btn" href="{{ path('agent_new', {template: 'business-consultant'}) }}">Hire a business consultant</a>
+                <a class="btn secondary" href="{{ path('agent_new') }}">Add an agent manually</a>
+            </p>
+        </div>
+    {% else %}
+        <p><a class="btn" href="{{ path('agent_new') }}">Add agent</a></p>
+        <table>
+            <tr><th>Name</th><th>Title</th><th>Reports to</th><th>Harness</th><th>Status</th><th></th></tr>
+            {% for agent in agents %}
+                <tr>
+                    <td>{{ agent.name }}</td>
+                    <td>{{ agent.title }}</td>
+                    <td>{{ agent.reportsTo ? agent.reportsTo.name : '—' }}</td>
+                    <td>{{ agent.adapter }}{% if agent.adapterConfig.model|default %} <span class="muted">· {{ agent.adapterConfig.model }}</span>{% endif %}</td>
+                    <td>{{ agent.status.value }}</td>
+                    <td><a href="{{ path('agent_edit', {id: agent.id}) }}">Edit</a></td>
+                </tr>
+            {% endfor %}
+        </table>
+    {% endif %}
+{% endblock %}

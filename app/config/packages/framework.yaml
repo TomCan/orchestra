@@ -8,6 +8,12 @@ framework:
     #esi: true
     #fragments: true
 
+    http_client:
+        default_options:
+            # Local models can be slow to answer (cold load, tool-heavy prompts).
+            timeout: 300
+            max_duration: 900
+
 when@test:
     framework:
         test: true
