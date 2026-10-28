@@ -10,6 +10,7 @@ use App\Runner\RunnerRegistry;
 use App\Runner\RunStatus;
 use Symfony\Component\Console\Attribute\Argument;
 use Symfony\Component\Console\Attribute\AsCommand;
+use Symfony\Component\Console\Attribute\Option;
 use Symfony\Component\Console\Style\SymfonyStyle;
 
 #[AsCommand('app:agent:run', 'Run an agent once with a prompt (no task involved)')]
@@ -25,7 +26,8 @@ final class AgentRunCommand
     public function __invoke(
         SymfonyStyle $io,
         #[Argument('Agent id or name')] string $agent,
-        #[Argument('What the agent should do')] string $prompt,
+        #[Argument('What the agent should do (not needed with --show-prompt)')] string $prompt = '',
+        #[Option('Print the system prompt the agent would receive and exit, without running it')] bool $showPrompt = false,
     ): int {
         $matches = ctype_digit($agent) ? array_filter([$this->agents->find((int) $agent)]) : $this->agents->findBy(['name' => $agent]);
         if (1 !== \count($matches)) {
@@ -36,6 +38,17 @@ final class AgentRunCommand
             return 1;
         }
         $found = reset($matches);
+
+        if ($showPrompt) {
+            $io->writeln($this->prompts->build($found));
+
+            return 0;
+        }
+        if ('' === trim($prompt)) {
+            $io->error('Give the agent something to do, or use --show-prompt.');
+
+            return 1;
+        }
 
         $io->title(sprintf('%s (%s) via %s', $found->getName(), $found->getTitle(), $found->getAdapter()));
         $result = $this->runners->get($found->getAdapter())->run(new RunContext(
