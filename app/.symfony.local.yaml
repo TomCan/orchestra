@@ -5,6 +5,6 @@ http:
     allow_http: true
 
 workers:
-    # Runs agent turns started from the UI (conversations).
+    # Runs agent turns started from the UI (conversations) and the scheduler (hourly database backup).
     messenger_runs:
-        cmd: ['symfony', 'console', 'messenger:consume', 'runs', '--time-limit=3600', '--memory-limit=256M', '-vv']
+        cmd: ['symfony', 'console', 'messenger:consume', 'runs', 'scheduler_default', '--time-limit=3600', '--memory-limit=256M', '-vv']

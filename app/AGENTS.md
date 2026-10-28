@@ -104,3 +104,14 @@ things up in the project instead of relying on memory:
 - Read the installed source and docblocks under `vendor/`.
 - Docs: https://symfony.com/doc/current/ (switch to the version matching
   `composer.json` if it differs).
+
+## Protect the dev database
+
+`var/data_dev.db` holds real working data (companies, agents, conversations). Never drop, reset,
+recreate or delete it, and never run destructive Doctrine commands against it.
+
+- To experiment, use a scratch database: `APP_ENV=test` (tests use `var/data_test.db`) or
+  `DATABASE_URL=sqlite:///var/scratch.db`, then migrate it from scratch there.
+- Snapshots are made hourly by the scheduler, before every migration, and on demand with
+  `bin/console app:db:backup`. They live in `var/backups`, a symlink to `~/.orchestra/backups`
+  (recreated automatically if `var/` was wiped). Restore by copying a snapshot over `var/data_dev.db`.

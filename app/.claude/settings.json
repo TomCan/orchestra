@@ -1,0 +1,18 @@
+{
+  "permissions": {
+    "deny": [
+      "Bash(*rm *var/data*)",
+      "Bash(*rm *var/backups*)",
+      "Bash(*rm *.orchestra*)",
+      "Bash(*rm -rf var*)",
+      "Bash(*doctrine:schema:drop*)",
+      "Bash(*doctrine:schema:update*)",
+      "Bash(*doctrine:database:drop*)",
+      "Bash(*doctrine:migrations:migrate*prev*)",
+      "Bash(*doctrine:migrations:execute*--down*)",
+      "Bash(*sqlite3*var/data_dev*)",
+      "Edit(var/data_dev.db)",
+      "Write(var/data_dev.db)"
+    ]
+  }
+}
