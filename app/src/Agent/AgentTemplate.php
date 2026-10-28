@@ -14,6 +14,8 @@ final readonly class AgentTemplate
         public string $title,
         public string $responsibilities,
         public string $instructions,
+        /** Opening message prefilled when starting the first conversation with an agent hired from this template. */
+        public string $kickoff = '',
     ) {
     }
 }

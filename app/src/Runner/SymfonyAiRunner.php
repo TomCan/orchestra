@@ -2,10 +2,13 @@
 
 namespace App\Runner;
 
+use App\Entity\MessageRole;
 use Symfony\AI\Agent\Agent;
 use Symfony\AI\Agent\Execution\Update\Progress;
 use Symfony\AI\Agent\InputProcessor\SystemPromptInputProcessor;
 use Symfony\AI\Agent\Toolbox\Toolbox;
+use Symfony\AI\Platform\Message\Message;
+use Symfony\AI\Platform\Message\MessageBag;
 use Symfony\AI\Platform\PlatformInterface;
 use Symfony\AI\Platform\TokenUsage\TokenUsageInterface;
 use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
@@ -73,7 +76,7 @@ final class SymfonyAiRunner implements AgentRunner
                 maxToolCalls: (int) ($config['maxToolCalls'] ?? 50),
             );
 
-            $execution = $agent->call($context->prompt)->onProgress(
+            $execution = $agent->call($this->messages($context))->onProgress(
                 static fn (Progress $p) => $context->emit($p->getStage(), $p->getMessage()),
             );
             $output = $execution->getContent();
@@ -89,6 +92,22 @@ final class SymfonyAiRunner implements AgentRunner
         } catch (\Throwable $e) {
             return new RunResult(RunStatus::Failed, error: $e->getMessage(), durationMs: $this->elapsed($started));
         }
+    }
+
+    /** The platform is stateless, so every turn replays the conversation. */
+    private function messages(RunContext $context): MessageBag
+    {
+        $messages = [];
+        foreach ($context->history as $past) {
+            match ($past->getRole()) {
+                MessageRole::User => $messages[] = Message::ofUser($past->getContent()),
+                MessageRole::Agent => $messages[] = Message::ofAssistant($past->getContent()),
+                MessageRole::Notice => null,
+            };
+        }
+        $messages[] = Message::ofUser($context->prompt);
+
+        return new MessageBag(...$messages);
     }
 
     private function elapsed(int $started): int

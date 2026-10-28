@@ -3,3 +3,8 @@ http:
     # Plain HTTP: external harnesses (Claude Code) call ORCHESTRA_URL/mcp and cannot use the CLI's local TLS certificate.
     no_tls: true
     allow_http: true
+
+workers:
+    # Runs agent turns started from the UI (conversations).
+    messenger_runs:
+        cmd: ['symfony', 'console', 'messenger:consume', 'runs', '--time-limit=3600', '--memory-limit=256M', '-vv']

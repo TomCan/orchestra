@@ -44,9 +44,10 @@ final class OnboardingTest extends WebTestCase
         self::assertSelectorExists('textarea[name="agent[instructions]"]');
         self::assertStringContainsString('business consultant', $this->client->getCrawler()->filter('textarea[name="agent[instructions]"]')->text());
         $this->client->submitForm('Save', ['agent[adapterConfig][model]' => 'sonnet']);
-        self::assertResponseRedirects('/agents');
 
         $consultant = $this->em->getRepository(Agent::class)->findOneBy(['name' => 'Consultant']);
+        self::assertResponseRedirects();
+        self::assertStringStartsWith('/agents/'.$consultant->getId().'/chat?message=', $this->client->getResponse()->headers->get('Location'));
         self::assertSame('claude_code', $consultant->getAdapter());
         self::assertSame(['model' => 'sonnet', 'permissionMode' => 'acceptEdits'], $consultant->getAdapterConfig());
 

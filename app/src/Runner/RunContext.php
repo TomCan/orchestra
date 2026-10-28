@@ -3,17 +3,22 @@
 namespace App\Runner;
 
 use App\Entity\Agent;
+use App\Entity\ConversationMessage;
 
 final readonly class RunContext
 {
     /**
      * @param \Closure(string $type, string $message): void|null $onEvent progress sink (type: model, tool_call, message, ...)
+     * @param list<ConversationMessage>                           $history  earlier turns of the conversation (without the current prompt), for harnesses that cannot resume
+     * @param string|null                                         $sessionId harness session of an earlier turn, for harnesses that can resume
      */
     public function __construct(
         public Agent $agent,
         public string $systemPrompt,
         public string $prompt,
         public ?\Closure $onEvent = null,
+        public array $history = [],
+        public ?string $sessionId = null,
     ) {
     }
 

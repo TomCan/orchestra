@@ -1,0 +1,34 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}{{ conversation.title }} · Orchestra{% endblock %}
+
+{% block head %}
+    {% if conversation.status.value == 'working' %}<meta http-equiv="refresh" content="3">{% endif %}
+{% endblock %}
+
+{% block body %}
+    <p class="muted"><a href="{{ path('conversation_new', {id: conversation.agent.id}) }}">&larr; {{ conversation.agent.name }}</a></p>
+    <h1>{{ conversation.title }}</h1>
+
+    {% for message in conversation.messages %}
+        <div class="card msg msg-{{ message.role.value }}">
+            <div class="muted">
+                {{ message.role.value == 'user' ? 'You' : (message.role.value == 'agent' ? conversation.agent.name : 'Notice') }}
+                · {{ message.createdAt|date('H:i') }}
+                {% if message.durationMs is not null %}· {{ (message.durationMs / 1000)|round(1) }}s{% endif %}
+                {% if message.costUsd is not null %}· ${{ message.costUsd|number_format(4) }}{% endif %}
+            </div>
+            <div class="msg-body">{{ message.content }}</div>
+        </div>
+    {% endfor %}
+
+    {% if conversation.status.value == 'working' %}
+        <p class="muted">{{ conversation.agent.name }} is working on it&hellip; (needs <code>bin/console messenger:consume runs</code> if nothing happens)</p>
+    {% else %}
+        {{ form_start(form) }}
+            {{ form_widget(form.message) }}
+            {{ form_errors(form.message) }}
+            <button type="submit">Send</button>
+        {{ form_end(form) }}
+    {% endif %}
+{% endblock %}

@@ -2,6 +2,7 @@
 
 namespace App\Controller;
 
+use App\Agent\AgentTemplate;
 use App\Agent\AgentTemplates;
 use App\Entity\Agent;
 use App\Form\AgentType;
@@ -74,7 +75,7 @@ final class AgentController extends AbstractController
                 ->setResponsibilities($template->responsibilities)->setInstructions($template->instructions);
         }
 
-        return $this->handleForm($request, $agent, $runner, 'Agent hired.');
+        return $this->handleForm($request, $agent, $runner, 'Agent hired.', $this->templates->get((string) $request->query->get('template')));
     }
 
     #[Route('/{id}/edit', name: 'agent_edit', requirements: ['id' => '\d+'])]
@@ -83,7 +84,7 @@ final class AgentController extends AbstractController
         return $this->handleForm($request, $agent, $this->runners->get($agent->getAdapter()), 'Agent saved.');
     }
 
-    private function handleForm(Request $request, Agent $agent, \App\Runner\AgentRunner $runner, string $message): Response
+    private function handleForm(Request $request, Agent $agent, \App\Runner\AgentRunner $runner, string $message, ?AgentTemplate $template = null): Response
     {
         $others = array_values(array_filter(
             $this->agents->findByCompany($agent->getCompany()),
@@ -97,6 +98,11 @@ final class AgentController extends AbstractController
             $this->em->persist($agent);
             $this->em->flush();
             $this->addFlash('success', $message);
+
+            // A freshly hired template agent can open its first conversation right away (e.g. the consultant's onboarding).
+            if ($template && '' !== $template->kickoff) {
+                return $this->redirectToRoute('conversation_new', ['id' => $agent->getId(), 'message' => $template->kickoff]);
+            }
 
             return $this->redirectToRoute('agent_index');
         }

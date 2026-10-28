@@ -1,0 +1,22 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Chat with {{ agent.name }} · Orchestra{% endblock %}
+
+{% block body %}
+    <h1>Chat with {{ agent.name }} <span class="muted">· {{ agent.title }}</span></h1>
+
+    {{ form_start(form) }}
+        {{ form_widget(form.message) }}
+        {{ form_errors(form.message) }}
+        <button type="submit">Start conversation</button>
+    {{ form_end(form) }}
+
+    {% if conversations %}
+        <h2>Earlier conversations</h2>
+        <ul>
+            {% for conversation in conversations %}
+                <li><a href="{{ path('conversation_show', {id: conversation.id}) }}">{{ conversation.title }}</a> <span class="muted">· {{ conversation.createdAt|date('Y-m-d H:i') }}</span></li>
+            {% endfor %}
+        </ul>
+    {% endif %}
+{% endblock %}

@@ -1,0 +1,63 @@
+<?php
+
+namespace App\Controller;
+
+use App\Application\Conversations;
+use App\Entity\Agent;
+use App\Entity\Conversation;
+use App\Entity\ConversationStatus;
+use App\Form\ChatMessageType;
+use App\Repository\ConversationRepository;
+use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
+
+final class ConversationController extends AbstractController
+{
+    public function __construct(
+        private readonly Conversations $conversations,
+        private readonly ConversationRepository $repository,
+    ) {
+    }
+
+    /** Past conversations with an agent, and the form to open a new one. */
+    #[Route('/agents/{id}/chat', name: 'conversation_new', requirements: ['id' => '\d+'])]
+    public function new(Agent $agent, Request $request): Response
+    {
+        $form = $this->createForm(ChatMessageType::class, ['message' => (string) $request->query->get('message')])->handleRequest($request);
+        if ($form->isSubmitted() && $form->isValid()) {
+            $conversation = $this->conversations->start($agent, $form->get('message')->getData());
+
+            return $this->redirectToRoute('conversation_show', ['id' => $conversation->getId()]);
+        }
+
+        return $this->render('conversation/new.html.twig', [
+            'agent' => $agent,
+            'form' => $form,
+            'conversations' => $this->repository->findByAgent($agent),
+        ]);
+    }
+
+    #[Route('/conversations/{id}', name: 'conversation_show', requirements: ['id' => '\d+'])]
+    public function show(Conversation $conversation): Response
+    {
+        return $this->render('conversation/show.html.twig', [
+            'conversation' => $conversation,
+            'form' => $this->createForm(ChatMessageType::class, null, ['action' => $this->generateUrl('conversation_say', ['id' => $conversation->getId()])]),
+        ]);
+    }
+
+    #[Route('/conversations/{id}/messages', name: 'conversation_say', requirements: ['id' => '\d+'], methods: ['POST'])]
+    public function say(Conversation $conversation, Request $request): Response
+    {
+        $form = $this->createForm(ChatMessageType::class)->handleRequest($request);
+        if ($form->isSubmitted() && $form->isValid()) {
+            if (!$this->conversations->say($conversation, $form->get('message')->getData())) {
+                $this->addFlash('error', sprintf('%s is still answering; wait for the reply first.', $conversation->getAgent()->getName()));
+            }
+        }
+
+        return $this->redirectToRoute('conversation_show', ['id' => $conversation->getId()]);
+    }
+}

@@ -72,6 +72,9 @@ final class ClaudeCodeRunner implements AgentRunner
             '--allowedTools', 'mcp__'.self::MCP_SERVER,
             '--permission-mode', (string) ($config['permissionMode'] ?? 'acceptEdits'),
         ];
+        if (null !== $context->sessionId) {
+            array_push($command, '--resume', $context->sessionId);
+        }
         if (!empty($config['model'])) {
             array_push($command, '--model', (string) $config['model']);
         }
