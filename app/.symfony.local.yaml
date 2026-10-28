@@ -1,0 +1,5 @@
+http:
+    port: 8000
+    # Plain HTTP: external harnesses (Claude Code) call ORCHESTRA_URL/mcp and cannot use the CLI's local TLS certificate.
+    no_tls: true
+    allow_http: true
