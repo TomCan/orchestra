@@ -1,0 +1,78 @@
+<?php
+
+namespace App\Tests\Application;
+
+use App\Application\ProjectBoard;
+use App\Entity\Agent;
+use App\Entity\Company;
+use App\Entity\TaskStatus;
+use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\Tools\SchemaTool;
+use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+
+final class ProjectBoardTest extends KernelTestCase
+{
+    private ProjectBoard $board;
+    private Agent $agent;
+
+    protected function setUp(): void
+    {
+        self::bootKernel();
+        $em = static::getContainer()->get(EntityManagerInterface::class);
+        $tool = new SchemaTool($em);
+        $metadata = $em->getMetadataFactory()->getAllMetadata();
+        $tool->dropSchema($metadata);
+        $tool->createSchema($metadata);
+
+        $company = (new Company())->setName('Acme');
+        $this->agent = (new Agent($company))->setName('Writer')->setTitle('Copywriter')
+            ->setResponsibilities('Writes')->setAdapter('symfony_ai');
+        $em->persist($company);
+        $em->persist($this->agent);
+        $em->flush();
+
+        $this->board = static::getContainer()->get(ProjectBoard::class);
+    }
+
+    public function testProjectAndTaskLifecycle(): void
+    {
+        $project = json_decode($this->board->createProject('Launch', 'Ship it'), true);
+        $task = json_decode($this->board->createTask($project['id'], 'Write copy', 'Short'), true);
+        self::assertSame('new', $task['status']);
+        self::assertNull($task['assigneeId']);
+
+        $listed = json_decode($this->board->listProjects(), true);
+        self::assertSame(1, $listed[0]['openTasks']);
+
+        $task = json_decode($this->board->updateTask($task['id'], description: 'Shorter'), true);
+        self::assertSame('Shorter', $task['description']);
+        self::assertSame('Write copy', $task['title']);
+
+        $this->board->assignTask($task['id'], $this->agent->getId());
+        $task = json_decode($this->board->setTaskStatus($task['id'], 'todo'), true);
+        self::assertSame(TaskStatus::InProgress->value, $task['status'], 'a ready, assigned task starts the assignee');
+        self::assertNotNull($task['conversationId']);
+
+        $tasks = json_decode($this->board->listTasks(assigneeId: $this->agent->getId(), status: 'in_progress'), true);
+        self::assertCount(1, $tasks);
+        self::assertCount(0, json_decode($this->board->listTasks(status: 'done'), true));
+
+        $this->board->setTaskStatus($task['id'], 'done');
+        self::assertSame(0, json_decode($this->board->listProjects(), true)[0]['openTasks']);
+        self::assertSame('Writer', json_decode($this->board->listAgents(), true)[0]['name']);
+    }
+
+    public function testRejectsUnknownIdsAndStatuses(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->board->getTask(999);
+    }
+
+    public function testRejectsUnknownStatus(): void
+    {
+        $project = json_decode($this->board->createProject('Launch'), true);
+        $task = json_decode($this->board->createTask($project['id'], 'T'), true);
+        $this->expectExceptionMessage('Unknown status "finished"');
+        $this->board->setTaskStatus($task['id'], 'finished');
+    }
+}
