@@ -22,6 +22,11 @@ class Conversation
     #[ORM\JoinColumn(nullable: false, onDelete: 'CASCADE')]
     private Agent $agent;
 
+    /** Set when the conversation is the work on a task. */
+    #[ORM\ManyToOne(inversedBy: 'conversations')]
+    #[ORM\JoinColumn(onDelete: 'CASCADE')]
+    private ?Task $task;
+
     #[ORM\Column(length: 160)]
     private string $title;
 
@@ -40,9 +45,11 @@ class Conversation
     #[ORM\Column]
     private \DateTimeImmutable $createdAt;
 
-    public function __construct(Agent $agent, string $title)
+    public function __construct(Agent $agent, string $title, ?Task $task = null)
     {
         $this->agent = $agent;
+        $this->task = $task;
+        $task?->attach($this);
         $this->title = mb_strimwidth(trim($title), 0, 160, '…');
         $this->messages = new ArrayCollection();
         $this->createdAt = new \DateTimeImmutable();
@@ -56,6 +63,11 @@ class Conversation
     public function getAgent(): Agent
     {
         return $this->agent;
+    }
+
+    public function getTask(): ?Task
+    {
+        return $this->task;
     }
 
     public function getTitle(): string

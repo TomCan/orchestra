@@ -1,0 +1,180 @@
+<?php
+
+namespace App\Tests\Controller;
+
+use App\Entity\Agent;
+use App\Entity\Company;
+use App\Entity\ConversationStatus;
+use App\Entity\Project;
+use App\Entity\Task;
+use App\Entity\TaskStatus;
+use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\Tools\SchemaTool;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Bundle\FrameworkBundle\KernelBrowser;
+use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+
+final class ProjectTaskTest extends WebTestCase
+{
+    private KernelBrowser $client;
+    private EntityManagerInterface $em;
+    private Agent $agent;
+
+    protected function setUp(): void
+    {
+        $this->client = static::createClient();
+        // Share one entity manager between the test and the requests.
+        $this->client->disableReboot();
+        $this->em = static::getContainer()->get(EntityManagerInterface::class);
+        $tool = new SchemaTool($this->em);
+        $metadata = $this->em->getMetadataFactory()->getAllMetadata();
+        $tool->dropSchema($metadata);
+        $tool->createSchema($metadata);
+
+        $company = (new Company())->setName('Acme');
+        $this->agent = (new Agent($company))->setName('Writer')->setTitle('Copywriter')
+            ->setResponsibilities('Writes')->setAdapter('symfony_ai');
+        $this->em->persist($company);
+        $this->em->persist($this->agent);
+        $this->em->flush();
+    }
+
+    public function testAssignedTaskStartsAConversationWithTheAssignee(): void
+    {
+        $this->client->request('GET', '/projects/new');
+        $this->client->submitForm('Save', ['project[name]' => 'Launch']);
+        $project = $this->em->getRepository(Project::class)->findOneBy(['name' => 'Launch']);
+        self::assertResponseRedirects('/projects/'.$project->getId());
+
+        $this->client->request('GET', '/projects/'.$project->getId().'/tasks/new');
+        $this->client->submitForm('Save', [
+            'task[title]' => 'Write the landing page',
+            'task[description]' => 'Keep it short',
+            'task[assignee]' => $this->agent->getId(),
+            'task[status]' => 'todo',
+        ]);
+        $task = $this->em->getRepository(Task::class)->findOneBy([]);
+        self::assertResponseRedirects('/tasks/'.$task->getId());
+
+        self::assertSame(TaskStatus::InProgress, $task->getStatus());
+        $conversation = $task->getConversation();
+        self::assertNotNull($conversation);
+        self::assertSame($this->agent->getId(), $conversation->getAgent()->getId());
+        self::assertSame(ConversationStatus::Working, $conversation->getStatus());
+        $briefing = $conversation->getMessages()->first()->getContent();
+        self::assertStringContainsString('Write the landing page', $briefing);
+        self::assertStringContainsString('Keep it short', $briefing);
+
+        $this->client->request('GET', '/tasks/'.$task->getId());
+        self::assertSelectorTextContains('.msg-user', 'Write the landing page');
+    }
+
+    public function testUnassignedTaskGetsConversationOnceAssignedAndReady(): void
+    {
+        $project = (new Project($this->agent->getCompany()))->setName('Launch');
+        $this->em->persist($project);
+        $this->em->flush();
+
+        $this->client->request('GET', '/projects/'.$project->getId().'/tasks/new');
+        $this->client->submitForm('Save', ['task[title]' => 'Plan']);
+        $task = $this->em->getRepository(Task::class)->findOneBy([]);
+        self::assertNull($task->getAssignee());
+        self::assertNull($task->getConversation());
+        self::assertSame(TaskStatus::New, $task->getStatus());
+
+        $taskId = $task->getId();
+        $this->client->request('GET', '/tasks/'.$taskId.'/edit');
+        $this->client->submitForm('Save', ['task[assignee]' => $this->agent->getId(), 'task[status]' => 'todo']);
+
+        $task = $this->reload($task);
+        self::assertSame($this->agent->getId(), $task->getAssignee()->getId());
+        self::assertNotNull($task->getConversation());
+        self::assertSame(TaskStatus::InProgress, $task->getStatus());
+    }
+
+    public function testMarkTaskDone(): void
+    {
+        $project = (new Project($this->agent->getCompany()))->setName('Launch');
+        $task = (new Task($project))->setTitle('Plan');
+        $this->em->persist($project);
+        $this->em->persist($task);
+        $this->em->flush();
+
+        $this->client->request('GET', '/tasks/'.$task->getId());
+        $this->client->submitForm('Set status', ['status' => 'done']);
+
+        $task = $this->reload($task);
+        self::assertSame(TaskStatus::Done, $task->getStatus());
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function noWorkStatuses(): iterable
+    {
+        yield 'new' => ['new'];
+        yield 'backlog' => ['backlog'];
+        yield 'cancelled' => ['cancelled'];
+    }
+
+    #[DataProvider('noWorkStatuses')]
+    public function testAssigneeDoesNotStartOnTasksThatAreNotReady(string $status): void
+    {
+        $project = (new Project($this->agent->getCompany()))->setName('Launch');
+        $this->em->persist($project);
+        $this->em->flush();
+
+        $this->client->request('GET', '/projects/'.$project->getId().'/tasks/new');
+        $this->client->submitForm('Save', ['task[title]' => 'Plan', 'task[assignee]' => $this->agent->getId(), 'task[status]' => $status]);
+
+        $task = $this->reload($this->em->getRepository(Task::class)->findOneBy([]));
+        self::assertSame($this->agent->getId(), $task->getAssignee()->getId());
+        self::assertSame(TaskStatus::from($status), $task->getStatus());
+        self::assertNull($task->getConversation(), 'no work may start while the task is '.$status);
+    }
+
+    public function testMovingAnAssignedNewTaskToTodoStartsWork(): void
+    {
+        $project = (new Project($this->agent->getCompany()))->setName('Launch');
+        $task = (new Task($project))->setTitle('Plan')->setAssignee($this->agent);
+        $this->em->persist($project);
+        $this->em->persist($task);
+        $this->em->flush();
+        $taskId = $task->getId();
+
+        $this->client->request('GET', '/tasks/'.$taskId);
+        self::assertSelectorTextContains('.task-note', 'will start once the status is To do');
+        $this->client->submitForm('Set status', ['status' => 'todo']);
+
+        $task = $this->reload($task);
+        self::assertSame(TaskStatus::InProgress, $task->getStatus());
+        self::assertNotNull($task->getConversation());
+    }
+
+    public function testCancelledTaskKeepsItsConversationReadOnly(): void
+    {
+        $project = (new Project($this->agent->getCompany()))->setName('Launch');
+        $this->em->persist($project);
+        $this->em->flush();
+        $this->client->request('GET', '/projects/'.$project->getId().'/tasks/new');
+        $this->client->submitForm('Save', ['task[title]' => 'Plan', 'task[assignee]' => $this->agent->getId(), 'task[status]' => 'todo']);
+        $task = $this->em->getRepository(Task::class)->findOneBy([]);
+
+        $this->client->request('GET', '/tasks/'.$task->getId());
+        $this->client->submitForm('Set status', ['status' => 'cancelled']);
+        $crawler = $this->client->request('GET', '/tasks/'.$task->getId());
+
+        self::assertSelectorExists('.msg-user');
+        self::assertSelectorNotExists('textarea');
+        self::assertSelectorTextContains('.task-note', 'conversation is read-only');
+    }
+
+    /** Requests clear the entity manager, so re-read the entity to see what they stored. */
+    private function reload(Task $task): Task
+    {
+        $id = $task->getId();
+        $this->em->clear();
+
+        return $this->em->find(Task::class, $id);
+    }
+}

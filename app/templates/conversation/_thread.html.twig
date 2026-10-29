@@ -1,0 +1,21 @@
+{% for message in conversation.messages %}
+    <div class="card msg msg-{{ message.role.value }}">
+        <div class="muted">
+            {{ message.role.value == 'user' ? 'You' : (message.role.value == 'agent' ? conversation.agent.name : 'Notice') }}
+            · {{ message.createdAt|date('H:i') }}
+            {% if message.durationMs is not null %}· {{ (message.durationMs / 1000)|round(1) }}s{% endif %}
+            {% if message.costUsd is not null %}· ${{ message.costUsd|number_format(4) }}{% endif %}
+        </div>
+        <div class="msg-body">{{ message.content }}</div>
+    </div>
+{% endfor %}
+
+{% if conversation.status.value == 'working' %}
+    <p class="muted">{{ conversation.agent.name }} is working on it&hellip; (needs <code>bin/console messenger:consume runs</code> if nothing happens)</p>
+{% elseif form %}
+    {{ form_start(form) }}
+        {{ form_widget(form.message) }}
+        {{ form_errors(form.message) }}
+        <button type="submit">Send</button>
+    {{ form_end(form) }}
+{% endif %}

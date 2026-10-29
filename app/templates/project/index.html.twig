@@ -1,0 +1,22 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Projects · Orchestra{% endblock %}
+
+{% block body %}
+    <h1>Projects</h1>
+    <p><a class="btn" href="{{ path('project_new') }}">New project</a></p>
+    {% if projects is empty %}
+        <p class="muted">No projects yet.</p>
+    {% else %}
+        <table>
+            <tr><th>Project</th><th>Tasks</th><th>Open</th></tr>
+            {% for project in projects %}
+                <tr>
+                    <td><a href="{{ path('project_show', {id: project.id}) }}">{{ project.name }}</a></td>
+                    <td>{{ project.tasks|length }}</td>
+                    <td>{{ project.tasks|filter(t => t.status.isOpen)|length }}</td>
+                </tr>
+            {% endfor %}
+        </table>
+    {% endif %}
+{% endblock %}

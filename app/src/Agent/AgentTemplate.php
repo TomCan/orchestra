@@ -14,8 +14,9 @@ final readonly class AgentTemplate
         public string $title,
         public string $responsibilities,
         public string $instructions,
-        /** Opening message prefilled when starting the first conversation with an agent hired from this template. */
+        /** Description of the onboarding task assigned to the agent when hired from this template (empty = no onboarding). */
         public string $kickoff = '',
+        public string $kickoffTitle = '',
     ) {
     }
 }

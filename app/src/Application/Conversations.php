@@ -5,6 +5,7 @@ namespace App\Application;
 use App\Entity\Agent;
 use App\Entity\Conversation;
 use App\Entity\MessageRole;
+use App\Entity\Task;
 use App\Message\RunConversationTurn;
 use App\Repository\ConversationRepository;
 use Doctrine\ORM\EntityManagerInterface;
@@ -22,9 +23,9 @@ final class Conversations
     ) {
     }
 
-    public function start(Agent $agent, string $message): Conversation
+    public function start(Agent $agent, string $message, ?Task $task = null, ?string $title = null): Conversation
     {
-        $conversation = new Conversation($agent, $message);
+        $conversation = new Conversation($agent, $title ?? $message, $task);
         $this->em->persist($conversation);
         $this->em->flush();
 

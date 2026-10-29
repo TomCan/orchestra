@@ -1,0 +1,39 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}{{ task.title }} · Orchestra{% endblock %}
+
+{% block head %}
+    {% if conversation and conversation.status.value == 'working' %}<meta http-equiv="refresh" content="3">{% endif %}
+{% endblock %}
+
+{% block body %}
+    <p class="muted"><a href="{{ path('project_show', {id: task.project.id}) }}">&larr; {{ task.project.name }}</a></p>
+    <h1>{{ task.title }}</h1>
+    <p class="muted">
+        {{ task.status.label }} · assigned to {{ task.assignee ? task.assignee.name : 'nobody' }}
+        · <a href="{{ path('task_edit', {id: task.id}) }}">Edit</a>
+    </p>
+    {% if task.description %}<p class="msg-body">{{ task.description }}</p>{% endif %}
+
+    <form method="post" action="{{ path('task_status', {id: task.id}) }}">
+        <input type="hidden" name="_token" value="{{ csrf_token('task-status-' ~ task.id) }}">
+        <select name="status" style="width: auto">
+            {% for status in enum_cases('App\\Entity\\TaskStatus') %}
+                <option value="{{ status.value }}"{% if status == task.status %} selected{% endif %}>{{ status.label }}</option>
+            {% endfor %}
+        </select>
+        <button type="submit">Set status</button>
+    </form>
+
+    <h2>Conversation</h2>
+    {% if task.status.value == 'cancelled' and conversation %}<p class="muted task-note">This task is cancelled; the conversation is read-only.</p>{% endif %}
+    {% if conversation %}
+        {% include 'conversation/_thread.html.twig' %}
+    {% else %}
+        {% if not task.assignee %}
+            <p class="muted task-note">Assign this task to an agent and set it to To do to start work.</p>
+        {% elseif not task.status.startsWork %}
+            <p class="muted task-note">{{ task.assignee.name }} will start once the status is To do.</p>
+        {% endif %}
+    {% endif %}
+{% endblock %}

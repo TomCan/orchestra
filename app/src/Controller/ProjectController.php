@@ -1,0 +1,140 @@
+<?php
+
+namespace App\Controller;
+
+use App\Application\Tasks;
+use App\Entity\Agent;
+use App\Entity\AgentStatus;
+use App\Entity\Project;
+use App\Entity\Task;
+use App\Entity\TaskStatus;
+use App\Form\ChatMessageType;
+use App\Form\ProjectType;
+use App\Form\TaskType;
+use App\Repository\AgentRepository;
+use App\Repository\CompanyRepository;
+use App\Repository\ProjectRepository;
+use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
+
+final class ProjectController extends AbstractController
+{
+    public function __construct(
+        private readonly CompanyRepository $companies,
+        private readonly ProjectRepository $projects,
+        private readonly AgentRepository $agents,
+        private readonly Tasks $tasks,
+        private readonly EntityManagerInterface $em,
+    ) {
+    }
+
+    #[Route('/projects', name: 'project_index')]
+    public function index(): Response
+    {
+        $company = $this->companies->current();
+
+        return $company
+            ? $this->render('project/index.html.twig', ['projects' => $this->projects->findByCompany($company)])
+            : $this->redirectToRoute('company_edit');
+    }
+
+    #[Route('/projects/new', name: 'project_new')]
+    public function new(Request $request): Response
+    {
+        $company = $this->companies->current() ?? throw $this->createNotFoundException();
+        $form = $this->createForm(ProjectType::class, new Project($company))->handleRequest($request);
+        if ($form->isSubmitted() && $form->isValid()) {
+            $project = $form->getData();
+            $this->em->persist($project);
+            $this->em->flush();
+
+            return $this->redirectToRoute('project_show', ['id' => $project->getId()]);
+        }
+
+        return $this->render('project/form.html.twig', ['form' => $form, 'title' => 'New project']);
+    }
+
+    #[Route('/projects/{id}', name: 'project_show', requirements: ['id' => '\d+'])]
+    public function show(Project $project): Response
+    {
+        return $this->render('project/show.html.twig', ['project' => $project]);
+    }
+
+    #[Route('/projects/{id}/edit', name: 'project_edit', requirements: ['id' => '\d+'])]
+    public function edit(Project $project, Request $request): Response
+    {
+        $form = $this->createForm(ProjectType::class, $project)->handleRequest($request);
+        if ($form->isSubmitted() && $form->isValid()) {
+            $this->em->flush();
+
+            return $this->redirectToRoute('project_show', ['id' => $project->getId()]);
+        }
+
+        return $this->render('project/form.html.twig', ['form' => $form, 'title' => 'Edit '.$project->getName()]);
+    }
+
+    #[Route('/projects/{id}/tasks/new', name: 'task_new', requirements: ['id' => '\d+'])]
+    public function newTask(Project $project, Request $request): Response
+    {
+        $form = $this->taskForm(new Task($project), $project)->handleRequest($request);
+        if ($form->isSubmitted() && $form->isValid()) {
+            /** @var Task $data */
+            $data = $form->getData();
+            $task = $this->tasks->addTask($project, $data->getTitle(), $data->getDescription(), $data->getAssignee(), $data->getStatus());
+
+            return $this->redirectToRoute('task_show', ['id' => $task->getId()]);
+        }
+
+        return $this->render('project/form.html.twig', ['form' => $form, 'title' => 'New task in '.$project->getName()]);
+    }
+
+    #[Route('/tasks/{id}', name: 'task_show', requirements: ['id' => '\d+'])]
+    public function showTask(Task $task): Response
+    {
+        $conversation = $task->getConversation();
+
+        return $this->render('project/task.html.twig', [
+            'task' => $task,
+            'conversation' => $conversation,
+            'form' => $conversation && TaskStatus::Cancelled !== $task->getStatus() ? $this->createForm(ChatMessageType::class, null, ['action' => $this->generateUrl('conversation_say', ['id' => $conversation->getId()])]) : null,
+        ]);
+    }
+
+    #[Route('/tasks/{id}/edit', name: 'task_edit', requirements: ['id' => '\d+'])]
+    public function editTask(Task $task, Request $request): Response
+    {
+        $form = $this->taskForm($task, $task->getProject())->handleRequest($request);
+        if ($form->isSubmitted() && $form->isValid()) {
+            $this->tasks->save($task);
+
+            return $this->redirectToRoute('task_show', ['id' => $task->getId()]);
+        }
+
+        return $this->render('project/form.html.twig', ['form' => $form, 'title' => 'Edit '.$task->getTitle()]);
+    }
+
+    #[Route('/tasks/{id}/status', name: 'task_status', requirements: ['id' => '\d+'], methods: ['POST'])]
+    public function setStatus(Task $task, Request $request): Response
+    {
+        if (!$this->isCsrfTokenValid('task-status-'.$task->getId(), (string) $request->request->get('_token'))) {
+            throw $this->createAccessDeniedException();
+        }
+        $status = TaskStatus::tryFrom((string) $request->request->get('status')) ?? throw $this->createNotFoundException();
+        $this->tasks->setStatus($task, $status);
+
+        return $this->redirectToRoute('task_show', ['id' => $task->getId()]);
+    }
+
+    private function taskForm(Task $task, Project $project): \Symfony\Component\Form\FormInterface
+    {
+        $active = array_values(array_filter(
+            $this->agents->findByCompany($project->getCompany()),
+            static fn (Agent $a) => AgentStatus::Active === $a->getStatus(),
+        ));
+
+        return $this->createForm(TaskType::class, $task, ['assignee_choices' => $active]);
+    }
+}

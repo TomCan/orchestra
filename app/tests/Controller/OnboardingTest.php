@@ -4,6 +4,8 @@ namespace App\Tests\Controller;
 
 use App\Entity\Agent;
 use App\Entity\Company;
+use App\Entity\Project;
+use App\Entity\Task;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Tools\SchemaTool;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
@@ -46,8 +48,12 @@ final class OnboardingTest extends WebTestCase
         $this->client->submitForm('Save', ['agent[adapterConfig][model]' => 'sonnet']);
 
         $consultant = $this->em->getRepository(Agent::class)->findOneBy(['name' => 'Consultant']);
-        self::assertResponseRedirects();
-        self::assertStringStartsWith('/agents/'.$consultant->getId().'/chat?message=', $this->client->getResponse()->headers->get('Location'));
+        // hiring the consultant opens the onboarding project with a first task, and lands in it
+        $project = $this->em->getRepository(Project::class)->findOneBy(['name' => 'Onboarding']);
+        $task = $this->em->getRepository(Task::class)->findOneBy(['project' => $project]);
+        self::assertResponseRedirects('/tasks/'.$task->getId());
+        self::assertSame($consultant, $task->getAssignee());
+        self::assertNotNull($task->getConversation());
         self::assertSame('claude_code', $consultant->getAdapter());
         self::assertSame(['model' => 'sonnet', 'permissionMode' => 'acceptEdits'], $consultant->getAdapterConfig());
 

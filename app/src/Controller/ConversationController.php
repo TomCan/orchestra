@@ -58,6 +58,8 @@ final class ConversationController extends AbstractController
             }
         }
 
-        return $this->redirectToRoute('conversation_show', ['id' => $conversation->getId()]);
+        return ($task = $conversation->getTask())
+            ? $this->redirectToRoute('task_show', ['id' => $task->getId()])
+            : $this->redirectToRoute('conversation_show', ['id' => $conversation->getId()]);
     }
 }

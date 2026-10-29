@@ -4,6 +4,7 @@ namespace App\Controller;
 
 use App\Agent\AgentTemplate;
 use App\Agent\AgentTemplates;
+use App\Application\Onboarding;
 use App\Entity\Agent;
 use App\Form\AgentType;
 use App\Repository\AgentRepository;
@@ -24,6 +25,7 @@ final class AgentController extends AbstractController
         private readonly RunnerRegistry $runners,
         private readonly AgentTemplates $templates,
         private readonly EntityManagerInterface $em,
+        private readonly Onboarding $onboarding,
     ) {
     }
 
@@ -95,13 +97,16 @@ final class AgentController extends AbstractController
         if ($form->isSubmitted() && $form->isValid()) {
             // Keep only settings that were actually filled in.
             $agent->setAdapterConfig(array_filter($agent->getAdapterConfig(), static fn ($v) => null !== $v && '' !== $v));
+            $isNew = null === $agent->getId();
             $this->em->persist($agent);
             $this->em->flush();
             $this->addFlash('success', $message);
 
-            // A freshly hired template agent can open its first conversation right away (e.g. the consultant's onboarding).
-            if ($template && '' !== $template->kickoff) {
-                return $this->redirectToRoute('conversation_new', ['id' => $agent->getId(), 'message' => $template->kickoff]);
+            // A freshly hired template agent starts on its onboarding task right away (e.g. the consultant interviewing the owner).
+            if ($isNew && $template && '' !== $template->kickoff) {
+                $task = $this->onboarding->begin($agent, $template);
+
+                return $this->redirectToRoute('task_show', ['id' => $task->getId()]);
             }
 
             return $this->redirectToRoute('agent_index');
