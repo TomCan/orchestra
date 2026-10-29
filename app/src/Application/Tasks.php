@@ -3,6 +3,7 @@
 namespace App\Application;
 
 use App\Entity\Agent;
+use App\Entity\AgentStatus;
 use App\Entity\Company;
 use App\Entity\Project;
 use App\Entity\Task;
@@ -57,7 +58,7 @@ final class Tasks
         $this->em->flush();
 
         $assignee = $task->getAssignee();
-        if (null === $assignee || !$task->getStatus()->startsWork() || null !== $task->getConversation()) {
+        if (null === $assignee || AgentStatus::Active !== $assignee->getStatus() || !$task->getStatus()->startsWork() || null !== $task->getConversation()) {
             return;
         }
         $this->conversations->start($assignee, $this->briefing($task), $task, $task->getTitle());

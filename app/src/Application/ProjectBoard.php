@@ -3,6 +3,7 @@
 namespace App\Application;
 
 use App\Entity\Agent;
+use App\Entity\AgentStatus;
 use App\Entity\Company;
 use App\Entity\Project;
 use App\Entity\Task;
@@ -29,11 +30,6 @@ final class ProjectBoard
     ) {
     }
 
-    public function whoami(): string
-    {
-        return $this->json($this->agentData($this->currentAgent->require()));
-    }
-
     /** The open tasks assigned to the caller. */
     public function myTasks(): string
     {
@@ -41,11 +37,6 @@ final class ProjectBoard
         $open = array_filter($this->tasks->findBy(['assignee' => $me], ['id' => 'ASC']), static fn (Task $t) => $t->getStatus()->isOpen());
 
         return $this->json(array_map(fn (Task $t) => $this->taskData($t, false), array_values($open)));
-    }
-
-    public function listAgents(): string
-    {
-        return $this->json(array_map($this->agentData(...), $this->agents->findByCompany($this->company())));
     }
 
     public function listProjects(): string
@@ -100,7 +91,7 @@ final class ProjectBoard
             $this->project($projectId),
             $title,
             $description,
-            null === $assigneeId ? null : $this->agent($assigneeId),
+            null === $assigneeId ? null : $this->assignee($assigneeId),
             null === $status ? TaskStatus::New : $this->status($status),
         );
 
@@ -122,7 +113,7 @@ final class ProjectBoard
     public function assignTask(int $id, ?int $assigneeId): string
     {
         $task = $this->task($id);
-        $this->useCases->assign($task, null === $assigneeId ? null : $this->agent($assigneeId));
+        $this->useCases->assign($task, null === $assigneeId ? null : $this->assignee($assigneeId));
 
         return $this->json($this->taskData($task, true));
     }
@@ -133,12 +124,6 @@ final class ProjectBoard
         $this->useCases->setStatus($task, $this->status($status));
 
         return $this->json($this->taskData($task, true));
-    }
-
-    /** @return array<string, mixed> */
-    private function agentData(Agent $agent): array
-    {
-        return ['id' => $agent->getId(), 'name' => $agent->getName(), 'title' => $agent->getTitle(), 'status' => $agent->getStatus()->value];
     }
 
     /** @return array<string, mixed> */
@@ -192,6 +177,13 @@ final class ProjectBoard
         $agent = $this->agents->find($id);
 
         return $agent && $agent->getCompany() === $this->company() ? $agent : throw new \InvalidArgumentException(sprintf('There is no agent %d; use list_agents.', $id));
+    }
+
+    private function assignee(int $id): Agent
+    {
+        $agent = $this->agent($id);
+
+        return AgentStatus::Active === $agent->getStatus() ? $agent : throw new \InvalidArgumentException(sprintf('Agent %d is %s and cannot be assigned tasks.', $id, $agent->getStatus()->value));
     }
 
     private function status(string $value): TaskStatus

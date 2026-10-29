@@ -14,6 +14,6 @@ final class GetCompany
 
     public function __invoke(): string
     {
-        return $this->profile->describe();
+        return ToolErrors::run(fn () => $this->profile->describe());
     }
 }

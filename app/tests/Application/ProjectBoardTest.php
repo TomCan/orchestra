@@ -60,7 +60,6 @@ final class ProjectBoardTest extends KernelTestCase
 
         $this->board->setTaskStatus($task['id'], 'done');
         self::assertSame(0, json_decode($this->board->listProjects(), true)[0]['openTasks']);
-        self::assertSame('Writer', json_decode($this->board->listAgents(), true)[0]['name']);
     }
 
     public function testToolsKnowTheCaller(): void
@@ -70,9 +69,6 @@ final class ProjectBoardTest extends KernelTestCase
         $mine = json_decode($this->board->createTask($project['id'], 'Mine', assigneeId: $this->agent->getId()), true);
         $this->board->createTask($project['id'], 'Nobody');
 
-        $me = json_decode($current->runAs($this->agent, fn () => $this->board->whoami()), true);
-        self::assertSame($this->agent->getId(), $me['id']);
-
         $tasks = json_decode($current->runAs($this->agent, fn () => $this->board->myTasks()), true);
         self::assertSame([$mine['id']], array_column($tasks, 'id'));
     }
@@ -80,7 +76,17 @@ final class ProjectBoardTest extends KernelTestCase
     public function testCallerToolsNeedAnAgent(): void
     {
         $this->expectException(\LogicException::class);
-        $this->board->whoami();
+        $this->board->myTasks();
+    }
+
+    public function testTerminatedAgentsCannotBeAssigned(): void
+    {
+        $this->agent->setStatus(\App\Entity\AgentStatus::Terminated);
+        static::getContainer()->get(EntityManagerInterface::class)->flush();
+        $project = json_decode($this->board->createProject('Launch'), true);
+
+        $this->expectExceptionMessage('cannot be assigned tasks');
+        $this->board->createTask($project['id'], 'T', assigneeId: $this->agent->getId());
     }
 
     public function testRejectsUnknownIdsAndStatuses(): void

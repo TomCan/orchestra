@@ -5,9 +5,7 @@ namespace App\Ai\Tool;
 use App\Application\ProjectBoard;
 use Symfony\AI\Agent\Toolbox\Attribute\AsTool;
 
-#[AsTool('whoami', 'Tell which agent you are (id, name, title). Use your id to assign tasks to yourself.', method: 'whoami')]
 #[AsTool('my_tasks', 'List the open tasks assigned to you.', method: 'myTasks')]
-#[AsTool('list_agents', 'List the agents of the company (id, name, title, status). Use the id to assign tasks.', method: 'listAgents')]
 #[AsTool('list_projects', 'List the projects with their number of open tasks.', method: 'listProjects')]
 #[AsTool('create_project', 'Create a project.', method: 'createProject')]
 #[AsTool('list_tasks', 'List tasks, optionally filtered by project, status (new, backlog, todo, in_progress, done, cancelled) and/or assignee.', method: 'listTasks')]
@@ -22,24 +20,14 @@ final class ProjectTools
     {
     }
 
-    public function whoami(): string
-    {
-        return $this->board->whoami();
-    }
-
     public function myTasks(): string
     {
-        return $this->board->myTasks();
-    }
-
-    public function listAgents(): string
-    {
-        return $this->board->listAgents();
+        return ToolErrors::run(fn () => $this->board->myTasks());
     }
 
     public function listProjects(): string
     {
-        return $this->board->listProjects();
+        return ToolErrors::run(fn () => $this->board->listProjects());
     }
 
     /**
@@ -48,7 +36,7 @@ final class ProjectTools
      */
     public function createProject(string $name, ?string $description = null): string
     {
-        return $this->board->createProject($name, $description);
+        return ToolErrors::run(fn () => $this->board->createProject($name, $description));
     }
 
     /**
@@ -58,7 +46,7 @@ final class ProjectTools
      */
     public function listTasks(?int $projectId = null, ?string $status = null, ?int $assigneeId = null): string
     {
-        return $this->board->listTasks($projectId, $status, $assigneeId);
+        return ToolErrors::run(fn () => $this->board->listTasks($projectId, $status, $assigneeId));
     }
 
     /**
@@ -66,7 +54,7 @@ final class ProjectTools
      */
     public function getTask(int $id): string
     {
-        return $this->board->getTask($id);
+        return ToolErrors::run(fn () => $this->board->getTask($id));
     }
 
     /**
@@ -78,7 +66,7 @@ final class ProjectTools
      */
     public function createTask(int $projectId, string $title, ?string $description = null, ?int $assigneeId = null, ?string $status = null): string
     {
-        return $this->board->createTask($projectId, $title, $description, $assigneeId, $status);
+        return ToolErrors::run(fn () => $this->board->createTask($projectId, $title, $description, $assigneeId, $status));
     }
 
     /**
@@ -88,7 +76,7 @@ final class ProjectTools
      */
     public function updateTask(int $id, ?string $title = null, ?string $description = null): string
     {
-        return $this->board->updateTask($id, $title, $description);
+        return ToolErrors::run(fn () => $this->board->updateTask($id, $title, $description));
     }
 
     /**
@@ -97,7 +85,7 @@ final class ProjectTools
      */
     public function assignTask(int $id, ?int $assigneeId = null): string
     {
-        return $this->board->assignTask($id, $assigneeId);
+        return ToolErrors::run(fn () => $this->board->assignTask($id, $assigneeId));
     }
 
     /**
@@ -106,6 +94,6 @@ final class ProjectTools
      */
     public function setTaskStatus(int $id, string $status): string
     {
-        return $this->board->setTaskStatus($id, $status);
+        return ToolErrors::run(fn () => $this->board->setTaskStatus($id, $status));
     }
 }

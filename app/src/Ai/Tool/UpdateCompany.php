@@ -20,6 +20,6 @@ final class UpdateCompany
      */
     public function __invoke(?string $mission = null, ?string $values = null, ?string $goals = null, ?string $targets = null): string
     {
-        return $this->profile->update($mission, $values, $goals, $targets);
+        return ToolErrors::run(fn () => $this->profile->update($mission, $values, $goals, $targets));
     }
 }

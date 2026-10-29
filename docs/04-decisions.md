@@ -21,6 +21,7 @@
 | D16 | MCP auth: stateless signed run tokens (`RunTokenManager`, HMAC with `APP_SECRET`, agent id + expiry), checked by a `mcp` firewall; the caller becomes an `AgentUser`. To be replaced by DB-bound per-run tokens when `Run` exists. |
 | D17 | Company tools (`get_company`, `update_company`) are one `CompanyProfile` service exposed as `#[McpTool]` (external harnesses) and `#[AsTool]` (native agents). |
 | D18 | Project/task tools (`list_projects`, `create_task`, `assign_task`, `set_task_status`, ...) are one `ProjectBoard` service exposed as `#[McpTool]` and `#[AsTool]`, like D17. Tools know their caller via `CurrentAgent`: the `AgentUser` of the MCP token, or the agent a native run declares with `runAs()`. `whoami` and `my_tasks` build on it. |
+| D19 | Agents can hire, edit and terminate agents (`hire_agent`, `update_agent`, `terminate_agent`, plus `get_agent`, `list_agents`, `whoami`): a `Staffing` service, MCP and native wrappers as in D17/D18. A hire reports to its hirer and copies the hirer's harness and settings unless told otherwise; settings are validated against the runner's `configFields()` like the hire form. Terminating keeps history, unassigns open tasks and moves direct reports up. Tool arguments for adapter settings are JSON object *strings* (a PHP `array` parameter is advertised as a list). Validation errors reach the model through `Mcp\ToolErrors` / `Ai\Tool\ToolErrors` (MCP and native toolboxes hide every other exception); native runs use `FaultTolerantToolbox`. |
 
 ## Assumptions I made (shout if wrong)
 - Single user, local-only, one company per install in v1 (model keeps `Company` explicit); human auth is a simple login or none on loopback.
@@ -38,6 +39,7 @@
 4. **Onboarding interview timing**: M2 (early, as a Symfony AI showcase) or later once the core works (proposed M5)?
 5. **Repo**: `git init` and commit the docs now?
 6. **Per-agent tool permissions**: not every agent should hire agents, delete projects or update the company profile. Checks would sit in the application services (`ProjectBoard`, `CompanyProfile`, ...) using `CurrentAgent`, so native and MCP callers are covered alike (rule: every tool delegates to an application service). Still to decide: where permissions live (field on `Agent`, per-template defaults, derived from `reportsTo`) and whether to also hide forbidden tools from the model instead of only refusing the call (needs a filtered toolbox and a per-token MCP tool list).
+7. **Hiring approval and privilege escalation**: today any agent can hire with any harness settings, e.g. `claude_code` with `permissionMode: bypassPermissions` or an arbitrary `workingDir`, so a hire can have more power than its hirer. The earlier assumption was that hiring needs human approval by default. Options: an approvals inbox (hire is pending until the owner accepts), a rule that a hire's settings may not exceed the hirer's, or both.
 
 ## Milestones (proposal)
 - **M0 Skeleton**: Symfony app, Doctrine/SQLite, Messenger, Symfony AI + MCP bundles installed, health page.

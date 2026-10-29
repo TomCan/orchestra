@@ -7,6 +7,7 @@ use App\Security\CurrentAgent;
 use Symfony\AI\Agent\Agent;
 use Symfony\AI\Agent\Execution\Update\Progress;
 use Symfony\AI\Agent\InputProcessor\SystemPromptInputProcessor;
+use Symfony\AI\Agent\Toolbox\FaultTolerantToolbox;
 use Symfony\AI\Agent\Toolbox\Toolbox;
 use Symfony\AI\Platform\Message\Message;
 use Symfony\AI\Platform\Message\MessageBag;
@@ -74,7 +75,7 @@ final class SymfonyAiRunner implements AgentRunner
                 [new SystemPromptInputProcessor($context->systemPrompt)],
                 [],
                 'agent-'.$context->agent->getId(),
-                new Toolbox($this->tools),
+                new FaultTolerantToolbox(new Toolbox($this->tools)),
                 maxToolCalls: (int) ($config['maxToolCalls'] ?? 50),
             );
 

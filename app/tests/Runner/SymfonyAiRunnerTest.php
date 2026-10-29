@@ -2,6 +2,7 @@
 
 namespace App\Tests\Runner;
 
+use App\Ai\Tool\ToolErrors;
 use App\Entity\Agent;
 use App\Entity\Company;
 use App\Runner\RunContext;
@@ -84,6 +85,34 @@ final class SymfonyAiRunnerTest extends TestCase
         self::assertSame(RunStatus::Succeeded, $result->status, (string) $result->error);
         self::assertSame($agent, $seen->agent);
         self::assertNull($current->get(), 'the caller is only set for the duration of the run');
+    }
+
+    public function testRejectedToolInputDoesNotFailTheRunAndReachesTheModel(): void
+    {
+        $calls = 0;
+        $seenByModel = '';
+        $platform = MockPlatformFactory::createPlatform(static function ($model, $input) use (&$calls, &$seenByModel) {
+            if (1 === ++$calls) {
+                return new ToolCallResult([new ToolCall('call-1', 'get_task', [])]);
+            }
+            $seenByModel = print_r($input, true);
+
+            return 'Corrected.';
+        });
+        $tool = new #[AsTool('get_task', 'Reads a task')] class() {
+            public function __invoke(): string
+            {
+                return ToolErrors::run(static fn () => throw new \InvalidArgumentException('There is no task 999.'));
+            }
+        };
+        $runner = new SymfonyAiRunner(new ServiceLocator(['mock' => static fn () => $platform]), [$tool], $this->currentAgent());
+        $agent = (new Agent(new Company()))->setAdapter('symfony_ai')->setAdapterConfig(['platform' => 'mock', 'model' => 'any']);
+
+        $result = $runner->run(new RunContext($agent, '', 'Go'));
+
+        self::assertSame(RunStatus::Succeeded, $result->status, (string) $result->error);
+        self::assertSame('Corrected.', $result->output);
+        self::assertStringContainsString('There is no task 999.', $seenByModel);
     }
 
     private function currentAgent(): CurrentAgent
