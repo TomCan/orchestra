@@ -20,6 +20,7 @@
 | D15 | `AgentRunner::run(RunContext): RunResult` never throws for run-level failures; it returns `succeeded\|failed\|parked`. `claude_code` runs `claude -p --output-format json` with the prompt on stdin, `--append-system-prompt`, `--mcp-config` (HTTP, signed bearer) + `--strict-mcp-config`, and `ANTHROPIC_API_KEY` unset so the subscription login is always used. |
 | D16 | MCP auth: stateless signed run tokens (`RunTokenManager`, HMAC with `APP_SECRET`, agent id + expiry), checked by a `mcp` firewall; the caller becomes an `AgentUser`. To be replaced by DB-bound per-run tokens when `Run` exists. |
 | D17 | Company tools (`get_company`, `update_company`) are one `CompanyProfile` service exposed as `#[McpTool]` (external harnesses) and `#[AsTool]` (native agents). |
+| D18 | Project/task tools (`list_projects`, `create_task`, `assign_task`, `set_task_status`, ...) are one `ProjectBoard` service exposed as `#[McpTool]` and `#[AsTool]`, like D17. Tools know their caller via `CurrentAgent`: the `AgentUser` of the MCP token, or the agent a native run declares with `runAs()`. `whoami` and `my_tasks` build on it. |
 
 ## Assumptions I made (shout if wrong)
 - Single user, local-only, one company per install in v1 (model keeps `Company` explicit); human auth is a simple login or none on loopback.
@@ -36,6 +37,7 @@
 3. **First demo company**: to validate genericity I suggest two from day one: a 4-person SWE firm and one deliberately different (e.g. a small research/editorial office). OK?
 4. **Onboarding interview timing**: M2 (early, as a Symfony AI showcase) or later once the core works (proposed M5)?
 5. **Repo**: `git init` and commit the docs now?
+6. **Per-agent tool permissions**: not every agent should hire agents, delete projects or update the company profile. Checks would sit in the application services (`ProjectBoard`, `CompanyProfile`, ...) using `CurrentAgent`, so native and MCP callers are covered alike (rule: every tool delegates to an application service). Still to decide: where permissions live (field on `Agent`, per-template defaults, derived from `reportsTo`) and whether to also hide forbidden tools from the model instead of only refusing the call (needs a filtered toolbox and a per-token MCP tool list).
 
 ## Milestones (proposal)
 - **M0 Skeleton**: Symfony app, Doctrine/SQLite, Messenger, Symfony AI + MCP bundles installed, health page.

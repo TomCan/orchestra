@@ -11,6 +11,18 @@ final class ProjectTools
     {
     }
 
+    #[McpTool(name: 'whoami', description: 'Tell which agent you are (id, name, title). Use your id to assign tasks to yourself.')]
+    public function whoami(): string
+    {
+        return $this->board->whoami();
+    }
+
+    #[McpTool(name: 'my_tasks', description: 'List the open tasks assigned to you.')]
+    public function myTasks(): string
+    {
+        return $this->board->myTasks();
+    }
+
     #[McpTool(name: 'list_agents', description: 'List the agents of the company (id, name, title, status). Use the id to assign tasks.')]
     public function listAgents(): string
     {

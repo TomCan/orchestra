@@ -11,6 +11,7 @@ use App\Repository\AgentRepository;
 use App\Repository\CompanyRepository;
 use App\Repository\ProjectRepository;
 use App\Repository\TaskRepository;
+use App\Security\CurrentAgent;
 
 /**
  * Projects and tasks as seen by agents, shared by the MCP tools and native agent tools.
@@ -24,17 +25,27 @@ final class ProjectBoard
         private readonly TaskRepository $tasks,
         private readonly AgentRepository $agents,
         private readonly Tasks $useCases,
+        private readonly CurrentAgent $currentAgent,
     ) {
+    }
+
+    public function whoami(): string
+    {
+        return $this->json($this->agentData($this->currentAgent->require()));
+    }
+
+    /** The open tasks assigned to the caller. */
+    public function myTasks(): string
+    {
+        $me = $this->currentAgent->require();
+        $open = array_filter($this->tasks->findBy(['assignee' => $me], ['id' => 'ASC']), static fn (Task $t) => $t->getStatus()->isOpen());
+
+        return $this->json(array_map(fn (Task $t) => $this->taskData($t, false), array_values($open)));
     }
 
     public function listAgents(): string
     {
-        return $this->json(array_map(static fn (Agent $a) => [
-            'id' => $a->getId(),
-            'name' => $a->getName(),
-            'title' => $a->getTitle(),
-            'status' => $a->getStatus()->value,
-        ], $this->agents->findByCompany($this->company())));
+        return $this->json(array_map($this->agentData(...), $this->agents->findByCompany($this->company())));
     }
 
     public function listProjects(): string
@@ -122,6 +133,12 @@ final class ProjectBoard
         $this->useCases->setStatus($task, $this->status($status));
 
         return $this->json($this->taskData($task, true));
+    }
+
+    /** @return array<string, mixed> */
+    private function agentData(Agent $agent): array
+    {
+        return ['id' => $agent->getId(), 'name' => $agent->getName(), 'title' => $agent->getTitle(), 'status' => $agent->getStatus()->value];
     }
 
     /** @return array<string, mixed> */

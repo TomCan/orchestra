@@ -3,6 +3,7 @@
 namespace App\Runner;
 
 use App\Entity\MessageRole;
+use App\Security\CurrentAgent;
 use Symfony\AI\Agent\Agent;
 use Symfony\AI\Agent\Execution\Update\Progress;
 use Symfony\AI\Agent\InputProcessor\SystemPromptInputProcessor;
@@ -28,7 +29,8 @@ final class SymfonyAiRunner implements AgentRunner
         #[AutowireLocator('ai.platform', indexAttribute: 'name')]
         private readonly ServiceLocator $platforms,
         #[AutowireIterator('ai.tool')]
-        private readonly iterable $tools = [],
+        private readonly iterable $tools,
+        private readonly CurrentAgent $currentAgent,
     ) {
     }
 
@@ -76,11 +78,14 @@ final class SymfonyAiRunner implements AgentRunner
                 maxToolCalls: (int) ($config['maxToolCalls'] ?? 50),
             );
 
-            $execution = $agent->call($this->messages($context))->onProgress(
-                static fn (Progress $p) => $context->emit($p->getStage(), $p->getMessage()),
-            );
-            $output = $execution->getContent();
-            $usage = $execution->getMetadata()->get('token_usage');
+            // Tools run while the result is consumed, so the whole call happens as the agent.
+            [$output, $usage] = $this->currentAgent->runAs($context->agent, function () use ($agent, $context) {
+                $execution = $agent->call($this->messages($context))->onProgress(
+                    static fn (Progress $p) => $context->emit($p->getStage(), $p->getMessage()),
+                );
+
+                return [$execution->getContent(), $execution->getMetadata()->get('token_usage')];
+            });
 
             return new RunResult(
                 RunStatus::Succeeded,

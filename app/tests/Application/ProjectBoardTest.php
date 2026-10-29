@@ -6,6 +6,7 @@ use App\Application\ProjectBoard;
 use App\Entity\Agent;
 use App\Entity\Company;
 use App\Entity\TaskStatus;
+use App\Security\CurrentAgent;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Tools\SchemaTool;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -60,6 +61,26 @@ final class ProjectBoardTest extends KernelTestCase
         $this->board->setTaskStatus($task['id'], 'done');
         self::assertSame(0, json_decode($this->board->listProjects(), true)[0]['openTasks']);
         self::assertSame('Writer', json_decode($this->board->listAgents(), true)[0]['name']);
+    }
+
+    public function testToolsKnowTheCaller(): void
+    {
+        $current = static::getContainer()->get(CurrentAgent::class);
+        $project = json_decode($this->board->createProject('Launch'), true);
+        $mine = json_decode($this->board->createTask($project['id'], 'Mine', assigneeId: $this->agent->getId()), true);
+        $this->board->createTask($project['id'], 'Nobody');
+
+        $me = json_decode($current->runAs($this->agent, fn () => $this->board->whoami()), true);
+        self::assertSame($this->agent->getId(), $me['id']);
+
+        $tasks = json_decode($current->runAs($this->agent, fn () => $this->board->myTasks()), true);
+        self::assertSame([$mine['id']], array_column($tasks, 'id'));
+    }
+
+    public function testCallerToolsNeedAnAgent(): void
+    {
+        $this->expectException(\LogicException::class);
+        $this->board->whoami();
     }
 
     public function testRejectsUnknownIdsAndStatuses(): void

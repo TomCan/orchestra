@@ -5,6 +5,8 @@ namespace App\Ai\Tool;
 use App\Application\ProjectBoard;
 use Symfony\AI\Agent\Toolbox\Attribute\AsTool;
 
+#[AsTool('whoami', 'Tell which agent you are (id, name, title). Use your id to assign tasks to yourself.', method: 'whoami')]
+#[AsTool('my_tasks', 'List the open tasks assigned to you.', method: 'myTasks')]
 #[AsTool('list_agents', 'List the agents of the company (id, name, title, status). Use the id to assign tasks.', method: 'listAgents')]
 #[AsTool('list_projects', 'List the projects with their number of open tasks.', method: 'listProjects')]
 #[AsTool('create_project', 'Create a project.', method: 'createProject')]
@@ -18,6 +20,16 @@ final class ProjectTools
 {
     public function __construct(private readonly ProjectBoard $board)
     {
+    }
+
+    public function whoami(): string
+    {
+        return $this->board->whoami();
+    }
+
+    public function myTasks(): string
+    {
+        return $this->board->myTasks();
     }
 
     public function listAgents(): string
