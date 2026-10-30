@@ -25,4 +25,20 @@
             {% endfor %}
         </table>
     {% endif %}
+
+    <h2>Files</h2>
+    {% if files is empty %}
+        <p class="muted">No files yet. Agents save results, procedures and guidelines here.</p>
+    {% else %}
+        <table>
+            <tr><th>Path</th><th>Size</th><th>Modified</th></tr>
+            {% for file in files %}
+                <tr>
+                    <td><a href="{{ path('project_file', {id: project.id, path: file.path}) }}">{{ file.path }}</a></td>
+                    <td>{{ file.size < 1000 ? file.size ~ ' B' : (file.size / 1000)|number_format(1) ~ ' KB' }}</td>
+                    <td>{{ file.modifiedAt|date('Y-m-d H:i') }}</td>
+                </tr>
+            {% endfor %}
+        </table>
+    {% endif %}
 {% endblock %}

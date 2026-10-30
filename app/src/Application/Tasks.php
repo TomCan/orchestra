@@ -68,7 +68,8 @@ final class Tasks
 
     private function briefing(Task $task): string
     {
-        $text = sprintf("Task: %s\nProject: %s", $task->getTitle(), $task->getProject()->getName());
+        $project = $task->getProject();
+        $text = sprintf("Task: %s (id %d)\nProject: %s (id %d)\nThe project's files (guidelines, procedures, earlier results) are available with list_project_files.", $task->getTitle(), $task->getId(), $project->getName(), $project->getId());
         $description = trim((string) $task->getDescription());
 
         return '' === $description ? $text : $text."\n\n".$description;

@@ -5,6 +5,7 @@ namespace App\Tests\Mcp;
 use App\Entity\Agent;
 use App\Entity\Company;
 use App\Security\RunTokenManager;
+use App\Tests\CleansStorage;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Tools\SchemaTool;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
@@ -15,6 +16,8 @@ use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
  */
 final class AgentToolsTest extends WebTestCase
 {
+    use CleansStorage;
+
     private KernelBrowser $client;
     private EntityManagerInterface $em;
     private Agent $boss;
@@ -36,6 +39,7 @@ final class AgentToolsTest extends WebTestCase
         $this->em->persist($company);
         $this->em->persist($this->boss);
         $this->em->flush();
+        $this->cleanStorage();
 
         $token = static::getContainer()->get(RunTokenManager::class)->issue($this->boss->getId());
         $this->headers = ['CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT' => 'application/json, text/event-stream', 'HTTP_AUTHORIZATION' => 'Bearer '.$token];
@@ -60,6 +64,25 @@ final class AgentToolsTest extends WebTestCase
         self::assertSame(['Boss'], array_column($this->callTool('list_agents', []), 'name'));
     }
 
+    public function testFilesRoundTripThroughMcp(): void
+    {
+        $project = $this->callTool('create_project', ['name' => 'Launch']);
+
+        $saved = $this->callText('write_project_file', ['projectId' => $project['id'], 'path' => 'guidelines/tone.md', 'content' => "Be friendly.\n"]);
+        self::assertSame('Created guidelines/tone.md (13 bytes).', $saved);
+
+        self::assertSame("Be friendly.\n", $this->callText('read_project_file', ['projectId' => $project['id'], 'path' => 'guidelines/tone.md']));
+        $listed = $this->callTool('list_project_files', ['projectId' => $project['id'], 'folder' => 'guidelines']);
+        self::assertSame(['guidelines/tone.md'], array_column($listed, 'path'));
+
+        $rejected = $this->rpc(['jsonrpc' => '2.0', 'id' => 5, 'method' => 'tools/call', 'params' => ['name' => 'write_project_file', 'arguments' => ['projectId' => $project['id'], 'path' => '../x', 'content' => 'x']]]);
+        $result = json_decode($rejected->getContent(), true)['result'];
+        self::assertTrue($result['isError']);
+        self::assertStringContainsString('not a valid path', $result['content'][0]['text']);
+
+        self::assertStringContainsString('Deleted', $this->callText('delete_project_file', ['projectId' => $project['id'], 'path' => 'guidelines/tone.md']));
+    }
+
     public function testRejectedInputComesBackAsToolError(): void
     {
         $body = $this->rpc(['jsonrpc' => '2.0', 'id' => 9, 'method' => 'tools/call', 'params' => ['name' => 'hire_agent', 'arguments' => ['name' => 'Dev', 'title' => 'Developer', 'responsibilities' => 'Codes', 'adapterConfig' => '["model"]']]]);
@@ -67,6 +90,15 @@ final class AgentToolsTest extends WebTestCase
 
         self::assertTrue($result['isError']);
         self::assertStringContainsString('JSON object', $result['content'][0]['text']);
+    }
+
+    private function callText(string $name, array $arguments): string
+    {
+        $response = $this->rpc(['jsonrpc' => '2.0', 'id' => 2, 'method' => 'tools/call', 'params' => ['name' => $name, 'arguments' => (object) $arguments]]);
+        $result = json_decode($response->getContent(), true)['result'] ?? self::fail($response->getContent());
+        self::assertFalse($result['isError'] ?? false, $result['content'][0]['text'] ?? '');
+
+        return $result['content'][0]['text'];
     }
 
     /** @return array<mixed> */

@@ -14,6 +14,7 @@ use App\Form\TaskType;
 use App\Repository\AgentRepository;
 use App\Repository\CompanyRepository;
 use App\Repository\ProjectRepository;
+use App\Storage\ProjectStorage;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
@@ -26,6 +27,7 @@ final class ProjectController extends AbstractController
         private readonly CompanyRepository $companies,
         private readonly ProjectRepository $projects,
         private readonly AgentRepository $agents,
+        private readonly ProjectStorage $files,
         private readonly Tasks $tasks,
         private readonly EntityManagerInterface $em,
     ) {
@@ -60,7 +62,22 @@ final class ProjectController extends AbstractController
     #[Route('/projects/{id}', name: 'project_show', requirements: ['id' => '\d+'])]
     public function show(Project $project): Response
     {
-        return $this->render('project/show.html.twig', ['project' => $project]);
+        return $this->render('project/show.html.twig', ['project' => $project, 'files' => $this->files->list($project)]);
+    }
+
+    #[Route('/projects/{id}/files/{path}', name: 'project_file', requirements: ['id' => '\d+', 'path' => '.+'])]
+    public function showFile(Project $project, string $path): Response
+    {
+        $this->files->has($project, $path) || throw $this->createNotFoundException();
+
+        try {
+            $content = $this->files->read($project, $path);
+        } catch (\InvalidArgumentException $e) {
+            $content = null;
+            $error = $e->getMessage();
+        }
+
+        return $this->render('project/file.html.twig', ['project' => $project, 'path' => $path, 'content' => $content, 'error' => $error ?? null]);
     }
 
     #[Route('/projects/{id}/edit', name: 'project_edit', requirements: ['id' => '\d+'])]
