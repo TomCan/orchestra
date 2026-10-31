@@ -14,6 +14,8 @@ use App\Repository\CompanyRepository;
 use App\Repository\ProjectRepository;
 use App\Repository\TaskRepository;
 use App\Security\CurrentAgent;
+use App\Storage\ProjectStorage;
+use App\Storage\StoredFile;
 
 /**
  * Projects and tasks as seen by agents, shared by the MCP tools and native agent tools.
@@ -28,6 +30,7 @@ final class ProjectBoard
         private readonly AgentRepository $agents,
         private readonly Tasks $useCases,
         private readonly CurrentAgent $currentAgent,
+        private readonly ProjectStorage $storage,
     ) {
     }
 
@@ -153,12 +156,15 @@ final class ProjectBoard
         $messages = [];
         foreach ($this->task($id)->getConversations() as $conversation) {
             foreach ($conversation->getMessages() as $message) {
+                if (MessageRole::Artifact === $message->getRole()) {
+                    continue; // listed by get_task / list_task_artifacts
+                }
                 $messages[] = [
                     'with' => $conversation->getAgent()->getName(),
                     'from' => match ($message->getRole()) {
                         MessageRole::Agent => $conversation->getAgent()->getName(),
                         MessageRole::User => $conversation->getAgent()->isHuman() ? $conversation->getAgent()->getName().' (remark)' : 'owner',
-                        MessageRole::Notice => 'system',
+                        MessageRole::Notice, MessageRole::Artifact => 'system',
                     },
                     'at' => $message->getCreatedAt()->format('Y-m-d H:i'),
                     'content' => $message->getContent(),
@@ -196,6 +202,7 @@ final class ProjectBoard
         if ($withDescription) {
             $data['description'] = $task->getDescription();
             $data['conversationId'] = $task->getConversation()?->getId();
+            $data['artifacts'] = array_map(static fn (StoredFile $f) => $f->path, $this->storage->list($task));
         }
 
         return $data;

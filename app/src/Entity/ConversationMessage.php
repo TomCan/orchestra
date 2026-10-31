@@ -60,6 +60,17 @@ class ConversationMessage
         return $this->content;
     }
 
+    /** For artifact messages: the path of the artifact and whether this write created it. */
+    public function getArtifact(): ?array
+    {
+        if (MessageRole::Artifact !== $this->role) {
+            return null;
+        }
+        $data = json_decode($this->content, true);
+
+        return \is_array($data) && \is_string($data['path'] ?? null) ? ['path' => $data['path'], 'created' => (bool) ($data['created'] ?? false)] : null;
+    }
+
     public function getCostUsd(): ?float
     {
         return $this->costUsd;

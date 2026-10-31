@@ -3,11 +3,12 @@
 namespace App\Mcp;
 
 use App\Application\ProjectFiles;
+use App\Application\TaskArtifacts;
 use Mcp\Capability\Attribute\McpTool;
 
 final class FileTools
 {
-    public function __construct(private readonly ProjectFiles $files)
+    public function __construct(private readonly ProjectFiles $files, private readonly TaskArtifacts $artifacts)
     {
     }
 
@@ -33,5 +34,29 @@ final class FileTools
     public function deleteProjectFile(int $projectId, string $path): string
     {
         return ToolErrors::run(fn () => $this->files->delete($projectId, $path));
+    }
+
+    #[McpTool(name: 'list_task_artifacts', description: 'List the artifacts of a task (path, size, last modified): the files that are the end product of that task. Use it to find the results of a task yours depends on, optionally only below a folder.')]
+    public function listTaskArtifacts(int $taskId, ?string $folder = null): string
+    {
+        return ToolErrors::run(fn () => $this->artifacts->list($taskId, $folder));
+    }
+
+    #[McpTool(name: 'read_task_artifact', description: 'Read an artifact of a task. Returns its text content.')]
+    public function readTaskArtifact(int $taskId, string $path): string
+    {
+        return ToolErrors::run(fn () => $this->artifacts->read($taskId, $path));
+    }
+
+    #[McpTool(name: 'write_task_artifact', description: 'Create an artifact of a task or replace its whole content (text only, up to 1 MB). Use it for the deliverable your task produces, such as "report.md"; the people and tasks that depend on your task will read it from there. Files meant for the whole project (guidelines, procedures) belong in the project files instead. Read the artifact first when replacing it.')]
+    public function writeTaskArtifact(int $taskId, string $path, string $content): string
+    {
+        return ToolErrors::run(fn () => $this->artifacts->write($taskId, $path, $content));
+    }
+
+    #[McpTool(name: 'delete_task_artifact', description: 'Delete an artifact of a task permanently.')]
+    public function deleteTaskArtifact(int $taskId, string $path): string
+    {
+        return ToolErrors::run(fn () => $this->artifacts->delete($taskId, $path));
     }
 }

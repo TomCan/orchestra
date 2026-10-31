@@ -3,6 +3,7 @@
 namespace App\Storage;
 
 use App\Entity\Project;
+use App\Entity\Task;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Filesystem\Exception\IOException;
 use Symfony\Component\Filesystem\Filesystem;
@@ -10,6 +11,8 @@ use Symfony\Component\Filesystem\Path;
 
 /**
  * The files of a project, as a plain directory tree on disk: `<storage>/projects/<project id>/<path>`.
+ * The artifacts of a task (its deliverables) live in the same tree, in the hidden folder `.artifacts/<task id>/`,
+ * so they never show up among the project's files but travel with the project when it is backed up or put in git.
  * The disk is the only source of truth, so the tree can be edited, backed up or turned into a git repository
  * (entries starting with a dot, such as `.git`, are never listed or reachable) without touching the application.
  */
@@ -33,9 +36,9 @@ final class ProjectStorage
      *
      * @return list<StoredFile> ordered by path
      */
-    public function list(Project $project, string $folder = ''): array
+    public function list(Project|Task $owner, string $folder = ''): array
     {
-        $root = $this->root($project);
+        $root = $this->root($owner);
         if (!is_dir($root) || is_link($root)) {
             return [];
         }
@@ -59,21 +62,21 @@ final class ProjectStorage
         return $files;
     }
 
-    public function has(Project $project, string $path): bool
+    public function has(Project|Task $owner, string $path): bool
     {
         try {
-            return is_file($this->resolve($project, $path));
+            return is_file($this->resolve($owner, $path));
         } catch (\InvalidArgumentException) {
             return false;
         }
     }
 
     /** @throws \InvalidArgumentException when the file does not exist or is not text */
-    public function read(Project $project, string $path): string
+    public function read(Project|Task $owner, string $path): string
     {
-        $file = $this->resolve($project, $path);
+        $file = $this->resolve($owner, $path);
         if (!is_file($file)) {
-            throw new \InvalidArgumentException(sprintf('There is no file "%s" in this project; use list_project_files.', trim($path)));
+            throw new \InvalidArgumentException(sprintf('There is no file "%s" %s.', trim($path), $this->where($owner)));
         }
         if (filesize($file) > self::MAX_SIZE) {
             throw new \InvalidArgumentException(sprintf('"%s" is larger than %d KB and cannot be read as text.', trim($path), self::MAX_SIZE / 1000));
@@ -91,7 +94,7 @@ final class ProjectStorage
      *
      * @return bool whether the file is new
      */
-    public function write(Project $project, string $path, string $content): bool
+    public function write(Project|Task $owner, string $path, string $content): bool
     {
         if (\strlen($content) > self::MAX_SIZE) {
             throw new \InvalidArgumentException(sprintf('A file can hold at most %d KB; split it up.', self::MAX_SIZE / 1000));
@@ -99,7 +102,7 @@ final class ProjectStorage
         if (str_contains($content, "\0")) {
             throw new \InvalidArgumentException('Only text files are supported.');
         }
-        $file = $this->resolve($project, $path);
+        $file = $this->resolve($owner, $path);
         if (is_dir($file)) {
             throw new \InvalidArgumentException(sprintf('"%s" is a folder.', trim($path)));
         }
@@ -114,16 +117,16 @@ final class ProjectStorage
         return $isNew;
     }
 
-    public function delete(Project $project, string $path): void
+    public function delete(Project|Task $owner, string $path): void
     {
-        $file = $this->resolve($project, $path);
+        $file = $this->resolve($owner, $path);
         if (!is_file($file)) {
-            throw new \InvalidArgumentException(sprintf('There is no file "%s" in this project; use list_project_files.', trim($path)));
+            throw new \InvalidArgumentException(sprintf('There is no file "%s" %s.', trim($path), $this->where($owner)));
         }
         $this->fs->remove($file);
 
         // Tidy up folders that became empty, but never the project's own directory.
-        $root = $this->root($project);
+        $root = $this->root($owner);
         for ($folder = \dirname($file); $folder !== $root && str_starts_with($folder, $root) && !(new \FilesystemIterator($folder))->valid(); $folder = \dirname($folder)) {
             $this->fs->remove($folder);
         }
@@ -153,15 +156,22 @@ final class ProjectStorage
             && !str_ends_with($path, '.') && !str_contains($path, ' /') && !str_contains($path, '/ ') && !str_ends_with($path, ' ');
     }
 
-    private function root(Project $project): string
+    private function where(Project|Task $owner): string
     {
-        return Path::join($this->dir, 'projects', (string) $project->getId());
+        return $owner instanceof Task ? 'among the artifacts of this task; use list_task_artifacts' : 'in this project; use list_project_files';
+    }
+
+    private function root(Project|Task $owner): string
+    {
+        return $owner instanceof Task
+            ? Path::join($this->dir, 'projects', (string) $owner->getProject()->getId(), '.artifacts', (string) $owner->getId())
+            : Path::join($this->dir, 'projects', (string) $owner->getId());
     }
 
     /** The absolute location of a path inside the project, refusing to pass through symlinks. */
-    private function resolve(Project $project, string $path): string
+    private function resolve(Project|Task $owner, string $path): string
     {
-        $root = $this->root($project);
+        $root = $this->root($owner);
         $current = $root;
         foreach (explode('/', self::path($path)) as $segment) {
             $current .= '/'.$segment;

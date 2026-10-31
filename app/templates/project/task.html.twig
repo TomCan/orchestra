@@ -26,6 +26,17 @@
     {% endif %}
     {% if task.description %}<p class="msg-body">{{ task.description }}</p>{% endif %}
 
+    <h2>Artifacts</h2>
+    {% if artifacts is empty %}
+        <p class="muted">No artifacts yet. The end product of this task is saved here.</p>
+    {% else %}
+        <ul>
+            {% for file in artifacts %}
+                <li><a href="{{ path('task_artifact', {id: task.id, path: file.path}) }}">{{ file.path }}</a> <span class="muted">{{ file.size < 1000 ? file.size ~ ' B' : (file.size / 1000)|number_format(1) ~ ' KB' }}</span></li>
+            {% endfor %}
+        </ul>
+    {% endif %}
+
     <form method="post" action="{{ path('task_status', {id: task.id}) }}">
         <input type="hidden" name="_token" value="{{ csrf_token('task-status-' ~ task.id) }}">
         <select name="status" style="width: auto">

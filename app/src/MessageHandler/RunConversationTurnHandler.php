@@ -46,7 +46,7 @@ final class RunConversationTurnHandler
                 $this->prompts->build($agent),
                 $last->getContent(),
                 null,
-                array_values(array_filter($messages, static fn ($m) => MessageRole::Notice !== $m->getRole())),
+                array_values(array_filter($messages, static fn ($m) => !\in_array($m->getRole(), [MessageRole::Notice, MessageRole::Artifact], true))),
                 $conversation->getSessionId(),
             ));
         } catch (\Throwable $e) {

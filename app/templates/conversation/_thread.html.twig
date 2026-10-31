@@ -2,6 +2,24 @@
 {% set open_id = form is defined and form and conversation.status.value != 'working' and conversation.messages.last and conversation.messages.last.role.value == 'agent' and parse_message(conversation.messages.last.content).questions and app.request.query.getInt('cancel') != conversation.messages.last.id ? conversation.messages.last.id : null %}
 
 {% for message in conversation.messages %}
+  {% if message.role.value == 'artifact' %}
+    {% set artifact = message.artifact %}
+    {% if artifact and conversation.task %}
+        {% set preview = artifact_preview(conversation.task, artifact.path) %}
+        <div class="card msg msg-artifact">
+            <div class="muted">
+                Artifact {{ artifact.created ? 'created' : 'updated' }} · {{ message.createdAt|date('H:i') }}
+            </div>
+            <strong>{% if preview.exists %}<a href="{{ path('task_artifact', {id: conversation.task.id, path: artifact.path}) }}">{{ artifact.path }}</a>{% else %}{{ artifact.path }} <span class="muted">(deleted)</span>{% endif %}</strong>
+            {% if preview.html %}
+                <div class="artifact-preview">{{ preview.html }}</div>
+            {% elseif preview.text is not null %}
+                <pre class="artifact-preview">{{ preview.text }}{% if preview.truncated %}
+&hellip;{% endif %}</pre>
+            {% endif %}
+        </div>
+    {% endif %}
+  {% else %}
     {% set parsed = message.role.value == 'agent' ? parse_message(message.content) : null %}
     <div class="card msg msg-{{ message.role.value }}">
         <div class="muted">
@@ -46,6 +64,7 @@
             <a class="btn secondary" href="?cancel={{ message.id }}">Cancel, keep chatting</a>
         </form>
     {% endif %}
+  {% endif %}
 {% endfor %}
 
 {% if conversation.status.value == 'working' %}

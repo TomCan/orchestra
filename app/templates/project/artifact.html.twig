@@ -1,0 +1,13 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}{{ path }} · {{ task.title }} · Orchestra{% endblock %}
+
+{% block body %}
+    <p class="muted"><a href="{{ path('task_show', {id: task.id}) }}">&larr; {{ task.title }}</a></p>
+    <h1>{{ path }}</h1>
+    {% if error %}
+        <p class="muted">{{ error }}</p>
+    {% else %}
+        <pre class="msg-body">{{ content }}</pre>
+    {% endif %}
+{% endblock %}

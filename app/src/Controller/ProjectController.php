@@ -115,9 +115,25 @@ final class ProjectController extends AbstractController
 
         return $this->render('project/task.html.twig', [
             'task' => $task,
+            'artifacts' => $this->files->list($task),
             'conversation' => $conversation,
             'form' => $conversation && TaskStatus::Cancelled !== $task->getStatus() ? $this->createForm(ChatMessageType::class, null, ['action' => $this->generateUrl('conversation_say', ['id' => $conversation->getId()])]) : null,
         ]);
+    }
+
+    #[Route('/tasks/{id}/artifacts/{path}', name: 'task_artifact', requirements: ['id' => '\d+', 'path' => '.+'])]
+    public function showArtifact(Task $task, string $path): Response
+    {
+        $this->files->has($task, $path) || throw $this->createNotFoundException();
+
+        try {
+            $content = $this->files->read($task, $path);
+        } catch (\InvalidArgumentException $e) {
+            $content = null;
+            $error = $e->getMessage();
+        }
+
+        return $this->render('project/artifact.html.twig', ['task' => $task, 'path' => $path, 'content' => $content, 'error' => $error ?? null]);
     }
 
     #[Route('/tasks/{id}/edit', name: 'task_edit', requirements: ['id' => '\d+'])]

@@ -185,4 +185,27 @@ final class InboxTest extends WebTestCase
         self::assertSame('Tom (remark)', $read['messages'][0]['from']);
         self::assertSame('Signed on the 3rd', $read['messages'][0]['content']);
     }
+
+    public function testSavedArtifactAppearsAsPreviewCardInTheConversation(): void
+    {
+        $board = static::getContainer()->get(ProjectBoard::class);
+        $id = json_decode($board->createTask($this->project->getId(), 'Research', null, $this->boss->getId(), 'todo'), true)['id'];
+        $artifacts = static::getContainer()->get(\App\Application\TaskArtifacts::class);
+
+        $artifacts->write($id, 'report.md', "# Findings\n\n<script>alert(1)</script>\n\n- one");
+        $artifacts->write($id, 'report.md', "# Findings v2\n\n- one");
+
+        $task = $this->em->find(Task::class, $id);
+        $roles = $task->getConversation()->getMessages()->map(static fn ($m) => $m->getRole()->value)->getValues();
+        self::assertSame(['user', 'artifact'], $roles, 'repeated writes of the same file make one card');
+
+        $this->client->request('GET', '/tasks/'.$id);
+        self::assertSelectorExists('.msg-artifact a[href$="/artifacts/report.md"]');
+        self::assertSelectorTextContains('.msg-artifact .artifact-preview h1', 'Findings v2');
+        self::assertSelectorNotExists('.msg-artifact script');
+
+        $artifacts->write($id, 'notes.txt', 'plain');
+        $this->client->request('GET', '/tasks/'.$id);
+        self::assertSelectorTextContains('pre.artifact-preview', 'plain');
+    }
 }

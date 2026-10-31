@@ -8,6 +8,8 @@ use App\Entity\Company;
 use App\Entity\Project;
 use App\Entity\Task;
 use App\Entity\TaskStatus;
+use App\Storage\ProjectStorage;
+use App\Storage\StoredFile;
 use Doctrine\ORM\EntityManagerInterface;
 
 /**
@@ -19,6 +21,7 @@ final class Tasks
     public function __construct(
         private readonly EntityManagerInterface $em,
         private readonly Conversations $conversations,
+        private readonly ProjectStorage $storage,
     ) {
     }
 
@@ -133,6 +136,9 @@ final class Tasks
     private function unblockedMessage(Task $finished): string
     {
         $message = sprintf('The task "%s" (id %d) that was blocking this task is done.', $finished->getTitle(), $finished->getId());
+        if ($artifacts = $this->storage->list($finished)) {
+            $message .= sprintf("\n\nIts artifacts (read them with read_task_artifact, task id %d): %s", $finished->getId(), implode(', ', array_map(static fn (StoredFile $f) => $f->path, $artifacts)));
+        }
         if ($remarks = $this->remarks($finished)) {
             $message .= "\n\nRemarks on it:\n".$remarks;
         }
@@ -159,7 +165,7 @@ final class Tasks
     private function briefing(Task $task): string
     {
         $project = $task->getProject();
-        $text = sprintf("Task: %s (id %d)\nProject: %s (id %d)\nThe project's files (guidelines, procedures, earlier results) are available with list_project_files.", $task->getTitle(), $task->getId(), $project->getName(), $project->getId());
+        $text = sprintf("Task: %s (id %d)\nProject: %s (id %d)\nThe project's files (guidelines, procedures, earlier results) are available with list_project_files.\nSave the end product of this task as artifacts with write_task_artifact; the artifacts of other tasks can be read with list_task_artifacts and read_task_artifact.", $task->getTitle(), $task->getId(), $project->getName(), $project->getId());
         $description = trim((string) $task->getDescription());
         $text = '' === $description ? $text : $text."\n\n".$description;
 

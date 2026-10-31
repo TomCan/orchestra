@@ -108,7 +108,7 @@ final class SymfonyAiRunner implements AgentRunner
             match ($past->getRole()) {
                 MessageRole::User => $messages[] = Message::ofUser($past->getContent()),
                 MessageRole::Agent => $messages[] = Message::ofAssistant($past->getContent()),
-                MessageRole::Notice => null,
+                MessageRole::Notice, MessageRole::Artifact => null,
             };
         }
         $messages[] = Message::ofUser($context->prompt);
