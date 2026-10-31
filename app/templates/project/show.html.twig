@@ -16,9 +16,10 @@
     {% else %}
         <table>
             <tr><th>Task</th><th>Assignee</th><th>Status</th></tr>
-            {% for task in project.tasks %}
+            {% for row in project.taskTree %}
+                {% set task = row.task %}
                 <tr>
-                    <td><a href="{{ path('task_show', {id: task.id}) }}">{{ task.title }}</a></td>
+                    <td style="padding-left: {{ 0.6 + row.depth * 1.5 }}rem">{% include '_status.html.twig' with {status: task.status} %}<a href="{{ path('task_show', {id: task.id}) }}">{{ task.title }}</a></td>
                     <td>{{ task.assignee ? task.assignee.name : '—' }}</td>
                     <td>{{ task.status.label }}</td>
                 </tr>

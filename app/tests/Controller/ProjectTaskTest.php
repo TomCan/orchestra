@@ -177,4 +177,27 @@ final class ProjectTaskTest extends WebTestCase
 
         return $this->em->find(Task::class, $id);
     }
+
+    public function testProjectOverviewShowsStatusIconsAndIndentsChildren(): void
+    {
+        $project = (new Project($this->agent->getCompany()))->setName('Tree');
+        $this->em->persist($project);
+        $root = (new Task($project))->setTitle('Root')->setStatus(TaskStatus::InProgress);
+        $other = (new Task($project))->setTitle('Other')->setStatus(TaskStatus::Done);
+        $this->em->persist($root);
+        $this->em->persist($other);
+        $this->em->flush();
+        $child = (new Task($project))->setTitle('Child')->setParent($root);
+        $this->em->persist($child);
+        $this->em->flush();
+        $this->em->refresh($project);
+
+        self::assertSame(['Root', 'Child', 'Other'], array_map(static fn ($r) => $r['task']->getTitle(), $project->getTaskTree()));
+        self::assertSame([0, 1, 0], array_column($project->getTaskTree(), 'depth'));
+
+        $crawler = $this->client->request('GET', '/projects/'.$project->getId());
+        self::assertSelectorExists('.status-in_progress');
+        self::assertSelectorExists('.status-done');
+        self::assertStringContainsString('padding-left: 2.1rem', $crawler->filter('tr:contains("Child") td')->first()->attr('style'));
+    }
 }

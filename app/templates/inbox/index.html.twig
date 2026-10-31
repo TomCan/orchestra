@@ -21,7 +21,7 @@
         <table>
             {% for task in group.tasks %}
                 <tr>
-                    <td><a href="{{ path('task_show', {id: task.id}) }}">{{ task.title }}</a></td>
+                    <td>{% include '_status.html.twig' with {status: task.status} %}<a href="{{ path('task_show', {id: task.id}) }}">{{ task.title }}</a></td>
                     <td class="muted">{{ task.project.name }}</td>
                     <td>{{ task.status.label }}</td>
                     <td class="muted">{% if task.blockedBy|length %}waiting for {{ task.blockedBy|map(t => t.title)|join(', ') }}{% endif %}</td>

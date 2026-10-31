@@ -27,6 +27,19 @@ enum TaskStatus: string
         };
     }
 
+    /** A small symbol that shows the status at a glance. */
+    public function icon(): string
+    {
+        return match ($this) {
+            self::New => '◇',
+            self::Backlog => '◌',
+            self::Todo => '○',
+            self::InProgress => '◐',
+            self::Done => '✔',
+            self::Cancelled => '✕',
+        };
+    }
+
     /** Whether an assigned agent should be working on the task. */
     public function startsWork(): bool
     {

@@ -8,7 +8,7 @@
 
 {% block body %}
     <p class="muted"><a href="{{ path('project_show', {id: task.project.id}) }}">&larr; {{ task.project.name }}</a></p>
-    <h1>{{ task.title }}</h1>
+    <h1>{% include '_status.html.twig' with {status: task.status} %}{{ task.title }}</h1>
     <p class="muted">
         {{ task.status.label }} · assigned to {{ task.assignee ? task.assignee.name : 'nobody' }}
         · <a href="{{ path('task_edit', {id: task.id}) }}">Edit</a>

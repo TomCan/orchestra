@@ -88,6 +88,44 @@ class Project
         return $this->tasks;
     }
 
+    /**
+     * The tasks depth-first: each task followed by its children (one level deeper), roots in creation order.
+     * A task whose parent lives elsewhere counts as a root.
+     *
+     * @return list<array{task: Task, depth: int}>
+     */
+    public function getTaskTree(): array
+    {
+        $children = [];
+        $roots = [];
+        foreach ($this->tasks as $task) {
+            $parent = $task->getParent();
+            if (null !== $parent && $parent !== $task && $this->tasks->contains($parent)) {
+                $children[$parent->getId()][] = $task;
+            } else {
+                $roots[] = $task;
+            }
+        }
+
+        $rows = [];
+        $seen = [];
+        $walk = static function (Task $task, int $depth) use (&$walk, &$rows, &$seen, $children): void {
+            if (isset($seen[$task->getId()])) {
+                return;
+            }
+            $seen[$task->getId()] = true;
+            $rows[] = ['task' => $task, 'depth' => $depth];
+            foreach ($children[$task->getId()] ?? [] as $child) {
+                $walk($child, $depth + 1);
+            }
+        };
+        foreach ($roots as $root) {
+            $walk($root, 0);
+        }
+
+        return $rows;
+    }
+
     public function getCreatedAt(): \DateTimeImmutable
     {
         return $this->createdAt;
