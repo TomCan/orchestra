@@ -28,7 +28,11 @@
             {% if message.durationMs is not null %}· {{ (message.durationMs / 1000)|round(1) }}s{% endif %}
             {% if message.costUsd is not null %}· ${{ message.costUsd|number_format(4) }}{% endif %}
         </div>
-        <div class="msg-body">{{ parsed ? parsed.text : message.content }}</div>
+        {% if parsed %}
+            {% if parsed.text %}<div class="msg-markdown">{{ parsed.text|markdown }}</div>{% endif %}
+        {% else %}
+            <div class="msg-body">{{ message.content }}</div>
+        {% endif %}
 
         {% if parsed and parsed.questions and message.id != open_id %}
             <ul class="questions-closed">

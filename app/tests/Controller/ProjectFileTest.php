@@ -36,7 +36,7 @@ final class ProjectFileTest extends WebTestCase
         $client->request('GET', '/projects/'.$projectId.'/files/guidelines/tone.md');
         self::assertResponseIsSuccessful();
         self::assertSelectorTextContains('h1', 'guidelines/tone.md');
-        self::assertSelectorTextContains('pre', 'Friendly.');
+        self::assertSelectorTextContains('.msg-markdown', 'Friendly.');
         self::assertStringNotContainsString('<script>alert', (string) $client->getResponse()->getContent(), 'content is escaped');
 
         mkdir($storage.'/projects/'.$projectId.'/output', 0777, true);

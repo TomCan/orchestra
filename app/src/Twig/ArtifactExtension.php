@@ -4,7 +4,7 @@ namespace App\Twig;
 
 use App\Entity\Task;
 use App\Storage\ProjectStorage;
-use League\CommonMark\CommonMarkConverter;
+use App\Markdown\MarkdownRenderer;
 use Twig\Attribute\AsTwigFunction;
 use Twig\Markup;
 
@@ -15,11 +15,8 @@ final class ArtifactExtension
 {
     private const PREVIEW_LINES = 30;
 
-    private readonly CommonMarkConverter $markdown;
-
-    public function __construct(private readonly ProjectStorage $storage)
+    public function __construct(private readonly ProjectStorage $storage, private readonly MarkdownRenderer $markdown)
     {
-        $this->markdown = new CommonMarkConverter(['html_input' => 'escape', 'allow_unsafe_links' => false]);
     }
 
     /**
@@ -38,7 +35,7 @@ final class ArtifactExtension
         }
 
         if (preg_match('/\.(md|markdown)$/i', $path)) {
-            return ['exists' => true, 'html' => new Markup($this->markdown->convert($content)->getContent(), 'UTF-8'), 'text' => null, 'truncated' => false];
+            return ['exists' => true, 'html' => $this->markdown->render($content), 'text' => null, 'truncated' => false];
         }
         $lines = explode("\n", $content);
 

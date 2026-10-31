@@ -185,6 +185,23 @@ final class ConversationTest extends WebTestCase
         self::assertSame(MessageRole::User, $conversation->getMessages()->last()->getRole());
     }
 
+    public function testAgentMessagesAreRenderedAsMarkdownAndHtmlIsEscaped(): void
+    {
+        $conversation = new Conversation($this->agent, 'Md');
+        $conversation->addMessage(MessageRole::User, '**not bold**');
+        $conversation->addMessage(MessageRole::Agent, "## Plan\n\n- **first** step\n- second\n\n<script>alert(1)</script>\n\n[x](javascript:alert(1))");
+        $this->em->persist($conversation);
+        $this->em->flush();
+
+        $this->client->request('GET', '/conversations/'.$conversation->getId());
+
+        self::assertSelectorTextContains('.msg-agent .msg-markdown h2', 'Plan');
+        self::assertSelectorTextContains('.msg-agent .msg-markdown li strong', 'first');
+        self::assertSelectorNotExists('.msg-agent script');
+        self::assertSelectorNotExists('.msg-agent a[href^="javascript"]');
+        self::assertSelectorTextContains('.msg-user .msg-body', '**not bold**');
+    }
+
     private function handler(AgentRunner $runner): RunConversationTurnHandler
     {
         return new RunConversationTurnHandler($this->em, new RunnerRegistry([$runner]), static::getContainer()->get(SystemPromptBuilder::class));

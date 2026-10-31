@@ -8,6 +8,6 @@
     {% if error %}
         <p class="muted">{{ error }}</p>
     {% else %}
-        <pre class="msg-body">{{ content }}</pre>
+        {% include '_file_content.html.twig' %}
     {% endif %}
 {% endblock %}

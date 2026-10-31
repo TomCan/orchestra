@@ -204,7 +204,12 @@ final class InboxTest extends WebTestCase
         self::assertSelectorTextContains('.msg-artifact .artifact-preview h1', 'Findings v2');
         self::assertSelectorNotExists('.msg-artifact script');
 
+        $this->client->request('GET', '/tasks/'.$id.'/artifacts/report.md');
+        self::assertSelectorTextContains('.msg-markdown h1', 'Findings v2');
+
         $artifacts->write($id, 'notes.txt', 'plain');
+        $this->client->request('GET', '/tasks/'.$id.'/artifacts/notes.txt');
+        self::assertSelectorTextContains('pre.msg-body', 'plain');
         $this->client->request('GET', '/tasks/'.$id);
         self::assertSelectorTextContains('pre.artifact-preview', 'plain');
     }

@@ -1,0 +1,5 @@
+{% if path|lower ends with '.md' or path|lower ends with '.markdown' %}
+    <div class="msg-markdown">{{ content|markdown }}</div>
+{% else %}
+    <pre class="msg-body">{{ content }}</pre>
+{% endif %}
