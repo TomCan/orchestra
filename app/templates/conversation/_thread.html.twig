@@ -1,4 +1,8 @@
+{# The latest agent message is answerable (and shown as a dialog) while the owner can write and has not cancelled it. #}
+{% set open_id = form is defined and form and conversation.status.value != 'working' and conversation.messages.last and conversation.messages.last.role.value == 'agent' and parse_message(conversation.messages.last.content).questions and app.request.query.getInt('cancel') != conversation.messages.last.id ? conversation.messages.last.id : null %}
+
 {% for message in conversation.messages %}
+    {% set parsed = message.role.value == 'agent' ? parse_message(message.content) : null %}
     <div class="card msg msg-{{ message.role.value }}">
         <div class="muted">
             {{ message.role.value == 'user' ? 'You' : (message.role.value == 'agent' ? conversation.agent.name : 'Notice') }}
@@ -6,13 +10,47 @@
             {% if message.durationMs is not null %}· {{ (message.durationMs / 1000)|round(1) }}s{% endif %}
             {% if message.costUsd is not null %}· ${{ message.costUsd|number_format(4) }}{% endif %}
         </div>
-        <div class="msg-body">{{ message.content }}</div>
+        <div class="msg-body">{{ parsed ? parsed.text : message.content }}</div>
+
+        {% if parsed and parsed.questions and message.id != open_id %}
+            <ul class="questions-closed">
+                {% for question in parsed.questions %}
+                    <li><strong>{{ question.label }}</strong> — {{ question.text }}</li>
+                {% endfor %}
+            </ul>
+        {% endif %}
     </div>
+
+    {% if parsed and parsed.questions and message.id == open_id %}
+        <form method="post" action="{{ path('conversation_answer', {id: conversation.id}) }}" class="card questions">
+            <input type="hidden" name="_token" value="{{ csrf_token('conversation-answer-' ~ conversation.id) }}">
+            <input type="hidden" name="message" value="{{ message.id }}">
+            <h2>{{ conversation.agent.name }} has {{ parsed.questions|length == 1 ? 'a question' : parsed.questions|length ~ ' questions' }}</h2>
+            {% for question in parsed.questions %}
+                {% set i = loop.index0 %}
+                <fieldset>
+                    <legend>{{ question.label }}</legend>
+                    <p>{{ question.text }}</p>
+                    {% if question.type.value == 'text' %}
+                        <textarea name="answers[{{ i }}]" rows="3" required></textarea>
+                    {% else %}
+                        {% for option in question.options %}
+                            <label class="choice"><input type="{{ question.type.value == 'radio' ? 'radio' : 'checkbox' }}" name="answers[{{ i }}]{{ question.type.value == 'checkbox' ? '[]' : '' }}" value="{{ option }}"{% if question.type.value == 'radio' and loop.first %} required{% endif %}> {{ option }}</label>
+                        {% endfor %}
+                        <label class="choice"><input type="{{ question.type.value == 'radio' ? 'radio' : 'checkbox' }}" name="answers[{{ i }}]{{ question.type.value == 'checkbox' ? '[]' : '' }}" value="__other__"> Something else:</label>
+                        <input type="text" name="other[{{ i }}]" aria-label="Something else for {{ question.label }}">
+                    {% endif %}
+                </fieldset>
+            {% endfor %}
+            <button type="submit">Send answers</button>
+            <a class="btn secondary" href="?cancel={{ message.id }}">Cancel, keep chatting</a>
+        </form>
+    {% endif %}
 {% endfor %}
 
 {% if conversation.status.value == 'working' %}
     <p class="muted">{{ conversation.agent.name }} is working on it&hellip; (needs <code>bin/console messenger:consume runs</code> if nothing happens)</p>
-{% elseif form %}
+{% elseif form and not open_id %}
     {{ form_start(form) }}
         {{ form_widget(form.message) }}
         {{ form_errors(form.message) }}

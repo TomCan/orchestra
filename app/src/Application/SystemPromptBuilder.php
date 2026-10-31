@@ -2,6 +2,7 @@
 
 namespace App\Application;
 
+use App\Application\Question\QuestionParser;
 use App\Entity\Agent;
 
 /**
@@ -21,6 +22,7 @@ final class SystemPromptBuilder
             $this->section('Company targets', $company->getTargets()),
             $this->section('Your responsibilities', $agent->getResponsibilities()),
             $this->section('Instructions', $agent->getInstructions()),
+            $this->section('Asking questions', QuestionParser::INSTRUCTIONS),
         ];
 
         return implode("\n\n", array_filter($sections));

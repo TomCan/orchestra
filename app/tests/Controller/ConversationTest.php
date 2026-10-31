@@ -149,6 +149,42 @@ final class ConversationTest extends WebTestCase
         self::assertStringContainsString('boom', $conversation->getMessages()->last()->getContent());
     }
 
+    public function testQuestionsAreRenderedAnsweredAndCancelled(): void
+    {
+        $conversation = new Conversation($this->agent, 'Q');
+        $conversation->addMessage(MessageRole::User, 'Hi');
+        $message = $conversation->addMessage(MessageRole::Agent, "Need input\n\n```questions\n{\"questions\":[{\"label\":\"Budget\",\"question\":\"How much?\",\"type\":\"radio\",\"options\":[\"Low\",\"High\"]}]}\n```");
+        $this->em->persist($conversation);
+        $this->em->flush();
+        $url = '/conversations/'.$conversation->getId();
+
+        $this->client->request('GET', $url);
+        self::assertSelectorExists('form.questions input[type=radio][value=Low]');
+        self::assertSelectorExists('form.questions input[value=__other__]');
+        self::assertSelectorNotExists('textarea[name="chat_message[message]"]');
+
+        // cancelling brings back the normal chat form
+        $this->client->request('GET', $url.'?cancel='.$message->getId());
+        self::assertSelectorNotExists('form.questions');
+        self::assertSelectorExists('textarea[name="chat_message[message]"]');
+
+        // an incomplete answer is refused, a complete one is sent to the agent
+        $this->client->request('GET', $url);
+        $this->client->submitForm('Send answers', ['other[0]' => '']);
+        self::assertCount(2, $this->em->find(Conversation::class, $conversation->getId())->getMessages());
+
+        $this->client->request('GET', $url);
+        $form = $this->client->getCrawler()->selectButton('Send answers')->form();
+        $form['answers[0]']->select('__other__');
+        $form['other[0]'] = 'Medium';
+        $this->client->submit($form);
+        $conversation = $this->em->find(Conversation::class, $conversation->getId());
+        $this->em->refresh($conversation);
+        self::assertCount(3, $conversation->getMessages());
+        self::assertStringContainsString("**Budget** — How much?\nAnswer: Medium", $conversation->getMessages()->last()->getContent());
+        self::assertSame(MessageRole::User, $conversation->getMessages()->last()->getRole());
+    }
+
     private function handler(AgentRunner $runner): RunConversationTurnHandler
     {
         return new RunConversationTurnHandler($this->em, new RunnerRegistry([$runner]), static::getContainer()->get(SystemPromptBuilder::class));

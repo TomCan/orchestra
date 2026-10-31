@@ -3,9 +3,12 @@
 namespace App\Controller;
 
 use App\Application\Conversations;
+use App\Application\Question\AnswerFormatter;
+use App\Application\Question\QuestionParser;
 use App\Entity\Agent;
 use App\Entity\Conversation;
 use App\Entity\ConversationStatus;
+use App\Entity\MessageRole;
 use App\Form\ChatMessageType;
 use App\Repository\ConversationRepository;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -18,6 +21,8 @@ final class ConversationController extends AbstractController
     public function __construct(
         private readonly Conversations $conversations,
         private readonly ConversationRepository $repository,
+        private readonly QuestionParser $questionParser,
+        private readonly AnswerFormatter $answerFormatter,
     ) {
     }
 
@@ -58,6 +63,37 @@ final class ConversationController extends AbstractController
             }
         }
 
+        return $this->backToConversation($conversation);
+    }
+
+    /** The owner's answers to the questions in the agent's latest message, sent back as one chat message. */
+    #[Route('/conversations/{id}/answers', name: 'conversation_answer', requirements: ['id' => '\d+'], methods: ['POST'])]
+    public function answer(Conversation $conversation, Request $request): Response
+    {
+        $last = $conversation->getMessages()->last();
+        if (!$this->isCsrfTokenValid('conversation-answer-'.$conversation->getId(), (string) $request->request->get('_token'))
+            || !$last || MessageRole::Agent !== $last->getRole() || $last->getId() !== $request->request->getInt('message')) {
+            $this->addFlash('error', 'Those questions are no longer open.');
+
+            return $this->backToConversation($conversation);
+        }
+
+        $reply = $this->answerFormatter->format(
+            $this->questionParser->parse($last->getContent())->questions,
+            $request->request->all('answers'),
+            $request->request->all('other'),
+        );
+        if (null === $reply) {
+            $this->addFlash('error', 'Answer every question first (a "something else" choice needs its text).');
+        } elseif (!$this->conversations->say($conversation, $reply)) {
+            $this->addFlash('error', sprintf('%s is still answering; wait for the reply first.', $conversation->getAgent()->getName()));
+        }
+
+        return $this->backToConversation($conversation);
+    }
+
+    private function backToConversation(Conversation $conversation): Response
+    {
         return ($task = $conversation->getTask())
             ? $this->redirectToRoute('task_show', ['id' => $task->getId()])
             : $this->redirectToRoute('conversation_show', ['id' => $conversation->getId()]);
