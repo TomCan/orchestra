@@ -171,4 +171,18 @@ final class InboxTest extends WebTestCase
     {
         return static::getContainer()->get('messenger.transport.runs');
     }
+
+    public function testAgentsCanReadAnotherTasksConversation(): void
+    {
+        $board = static::getContainer()->get(ProjectBoard::class);
+        $id = json_decode($board->createTask($this->project->getId(), 'Sign contract', null, $this->tom->getId(), 'todo'), true)['id'];
+        $task = $this->em->find(Task::class, $id);
+        static::getContainer()->get(\App\Application\Conversations::class)->say($task->getConversation(), 'Signed on the 3rd');
+
+        $read = json_decode($board->getTaskConversation($id), true);
+
+        self::assertSame(1, $read['totalMessages']);
+        self::assertSame('Tom (remark)', $read['messages'][0]['from']);
+        self::assertSame('Signed on the 3rd', $read['messages'][0]['content']);
+    }
 }

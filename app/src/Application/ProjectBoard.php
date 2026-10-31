@@ -5,6 +5,7 @@ namespace App\Application;
 use App\Entity\Agent;
 use App\Entity\AgentStatus;
 use App\Entity\Company;
+use App\Entity\MessageRole;
 use App\Entity\Project;
 use App\Entity\Task;
 use App\Entity\TaskStatus;
@@ -142,6 +143,31 @@ final class ProjectBoard
         $this->useCases->setStatus($task, $this->status($status));
 
         return $this->json($this->taskData($task, true));
+    }
+
+    /**
+     * The conversation(s) held on a task, including those of earlier assignees and human remarks: the latest $limit messages, oldest first.
+     */
+    public function getTaskConversation(int $id, int $limit = 40): string
+    {
+        $messages = [];
+        foreach ($this->task($id)->getConversations() as $conversation) {
+            foreach ($conversation->getMessages() as $message) {
+                $messages[] = [
+                    'with' => $conversation->getAgent()->getName(),
+                    'from' => match ($message->getRole()) {
+                        MessageRole::Agent => $conversation->getAgent()->getName(),
+                        MessageRole::User => $conversation->getAgent()->isHuman() ? $conversation->getAgent()->getName().' (remark)' : 'owner',
+                        MessageRole::Notice => 'system',
+                    },
+                    'at' => $message->getCreatedAt()->format('Y-m-d H:i'),
+                    'content' => $message->getContent(),
+                ];
+            }
+        }
+        $total = \count($messages);
+
+        return $this->json(['taskId' => $id, 'totalMessages' => $total, 'messages' => \array_slice($messages, -max(1, $limit))]);
     }
 
     /** @return array<string, mixed> */

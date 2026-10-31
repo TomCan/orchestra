@@ -9,7 +9,8 @@ use Symfony\AI\Agent\Toolbox\Attribute\AsTool;
 #[AsTool('list_projects', 'List the projects with their number of open tasks.', method: 'listProjects')]
 #[AsTool('create_project', 'Create a project.', method: 'createProject')]
 #[AsTool('list_tasks', 'List tasks, optionally filtered by project, status (new, backlog, todo, in_progress, done, cancelled) and/or assignee.', method: 'listTasks')]
-#[AsTool('get_task', 'Read one task including its description.', method: 'getTask')]
+#[AsTool('get_task', 'Read one task including its description. Its conversation is available with get_task_conversation.', method: 'getTask')]
+#[AsTool('get_task_conversation', 'Read the conversation held on a task: the briefing, the replies of the assignee and, for a human, their remarks (earlier assignees included). Use it to get information from a task yours depends on. Returns the latest messages, oldest first.', method: 'getTaskConversation')]
 #[AsTool('create_task', 'Create a task in a project, optionally as a part of a parent task. Status defaults to new (no work yet). An assigned task with status todo starts the assignee on it, unless it is blocked.', method: 'createTask')]
 #[AsTool('update_task', 'Change the title and/or description of a task. Omitted fields are left unchanged.', method: 'updateTask')]
 #[AsTool('assign_task', 'Assign a task to an agent, or unassign it by omitting assigneeId. Assigning a task in todo/in_progress starts the assignee on it. Humans (see list_agents, "human": true) can be assigned work too: it waits in their inbox and nothing starts. Decide first whether you need to hear back. If you do, make the task that needs the result wait for it with add_task_blocker; it then starts as soon as the human marks this task done. If you do not, you are done.', method: 'assignTask')]
@@ -57,6 +58,15 @@ final class ProjectTools
     public function getTask(int $id): string
     {
         return ToolErrors::run(fn () => $this->board->getTask($id));
+    }
+
+    /**
+     * @param int $id    task id
+     * @param int $limit how many of the latest messages to return
+     */
+    public function getTaskConversation(int $id, int $limit = 40): string
+    {
+        return ToolErrors::run(fn () => $this->board->getTaskConversation($id, $limit));
     }
 
     /**

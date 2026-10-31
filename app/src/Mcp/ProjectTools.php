@@ -35,10 +35,16 @@ final class ProjectTools
         return ToolErrors::run(fn () => $this->board->listTasks($projectId, $status, $assigneeId));
     }
 
-    #[McpTool(name: 'get_task', description: 'Read one task including its description.')]
+    #[McpTool(name: 'get_task', description: 'Read one task including its description. Its conversation is available with get_task_conversation.')]
     public function getTask(int $id): string
     {
         return ToolErrors::run(fn () => $this->board->getTask($id));
+    }
+
+    #[McpTool(name: 'get_task_conversation', description: 'Read the conversation held on a task: the briefing, the replies of the assignee and, for a human, their remarks (earlier assignees included). Use it to get information from a task yours depends on. Returns the latest messages, oldest first.')]
+    public function getTaskConversation(int $id, int $limit = 40): string
+    {
+        return ToolErrors::run(fn () => $this->board->getTaskConversation($id, $limit));
     }
 
     #[McpTool(name: 'create_task', description: 'Create a task in a project, optionally as a part of a parent task. Status defaults to new (no work yet). An assigned task with status todo starts the assignee on it, unless it is blocked.')]
