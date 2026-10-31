@@ -41,10 +41,10 @@ final class ProjectTools
         return ToolErrors::run(fn () => $this->board->getTask($id));
     }
 
-    #[McpTool(name: 'create_task', description: 'Create a task in a project. Status defaults to new (no work yet). An assigned task with status todo starts the assignee on it.')]
-    public function createTask(int $projectId, string $title, ?string $description = null, ?int $assigneeId = null, ?string $status = null): string
+    #[McpTool(name: 'create_task', description: 'Create a task in a project, optionally as a part of a parent task. Status defaults to new (no work yet). An assigned task with status todo starts the assignee on it, unless it is blocked.')]
+    public function createTask(int $projectId, string $title, ?string $description = null, ?int $assigneeId = null, ?string $status = null, ?int $parentId = null): string
     {
-        return ToolErrors::run(fn () => $this->board->createTask($projectId, $title, $description, $assigneeId, $status));
+        return ToolErrors::run(fn () => $this->board->createTask($projectId, $title, $description, $assigneeId, $status, $parentId));
     }
 
     #[McpTool(name: 'update_task', description: 'Change the title and/or description of a task. Omitted fields are left unchanged.')]
@@ -53,10 +53,22 @@ final class ProjectTools
         return ToolErrors::run(fn () => $this->board->updateTask($id, $title, $description));
     }
 
-    #[McpTool(name: 'assign_task', description: 'Assign a task to an agent, or unassign it by omitting assigneeId. Assigning a task in todo/in_progress starts the assignee on it.')]
+    #[McpTool(name: 'assign_task', description: 'Assign a task to an agent, or unassign it by omitting assigneeId. Assigning a task in todo/in_progress starts the assignee on it. Humans (see list_agents, "human": true) can be assigned work too: it waits in their inbox and nothing starts. Decide first whether you need to hear back. If you do, make the task that needs the result wait for it with add_task_blocker; it then starts as soon as the human marks this task done. If you do not, you are done.')]
     public function assignTask(int $id, ?int $assigneeId = null): string
     {
         return ToolErrors::run(fn () => $this->board->assignTask($id, $assigneeId));
+    }
+
+    #[McpTool(name: 'add_task_blocker', description: 'Make a task wait for another one: task id cannot start until blocker blockerId is done. When the blocker is done, the waiting task moves to todo and its assignee is started, or told if already working on it. Use this to hear back from a human task.')]
+    public function addTaskBlocker(int $id, int $blockerId): string
+    {
+        return ToolErrors::run(fn () => $this->board->addTaskBlocker($id, $blockerId));
+    }
+
+    #[McpTool(name: 'remove_task_blocker', description: 'Stop a task from waiting for a blocker (for example because the blocker was cancelled).')]
+    public function removeTaskBlocker(int $id, int $blockerId): string
+    {
+        return ToolErrors::run(fn () => $this->board->removeTaskBlocker($id, $blockerId));
     }
 
     #[McpTool(name: 'set_task_status', description: 'Set the status of a task: new, backlog, todo, in_progress, done or cancelled.')]

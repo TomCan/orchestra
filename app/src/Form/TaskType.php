@@ -34,6 +34,15 @@ final class TaskType extends AbstractType
                 'choice_label' => static fn (TaskStatus $s) => $s->label(),
                 'help' => 'New and Backlog: no work yet. To do: the assignee starts. Cancelled: no longer relevant.',
             ])
+            ->add('blockedBy', EntityType::class, [
+                'class' => Task::class,
+                'choices' => $options['blocker_choices'],
+                'choice_label' => static fn (Task $t) => sprintf('#%d %s', $t->getId(), $t->getTitle()),
+                'multiple' => true,
+                'required' => false,
+                'label' => 'Waits for',
+                'help' => 'This task starts only when all of these are done; the last one finishing moves it to To do.',
+            ])
             ->add('save', SubmitType::class, ['label' => 'Save'])
         ;
     }
@@ -41,6 +50,6 @@ final class TaskType extends AbstractType
     public function configureOptions(OptionsResolver $resolver): void
     {
         $resolver->setRequired('assignee_choices');
-        $resolver->setDefaults(['data_class' => Task::class]);
+        $resolver->setDefaults(['data_class' => Task::class, 'blocker_choices' => []]);
     }
 }

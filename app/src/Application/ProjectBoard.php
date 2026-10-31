@@ -85,7 +85,7 @@ final class ProjectBoard
         return $this->json($this->taskData($this->task($id), true));
     }
 
-    public function createTask(int $projectId, string $title, ?string $description = null, ?int $assigneeId = null, ?string $status = null): string
+    public function createTask(int $projectId, string $title, ?string $description = null, ?int $assigneeId = null, ?string $status = null, ?int $parentId = null): string
     {
         $task = $this->useCases->addTask(
             $this->project($projectId),
@@ -93,6 +93,7 @@ final class ProjectBoard
             $description,
             null === $assigneeId ? null : $this->assignee($assigneeId),
             null === $status ? TaskStatus::New : $this->status($status),
+            null === $parentId ? null : $this->task($parentId),
         );
 
         return $this->json($this->taskData($task, true));
@@ -114,6 +115,23 @@ final class ProjectBoard
     {
         $task = $this->task($id);
         $this->useCases->assign($task, null === $assigneeId ? null : $this->assignee($assigneeId));
+
+        return $this->json($this->taskData($task, true));
+    }
+
+    /** $id will wait until $blockerId is done; then it moves to To do and its assignee is started or told. */
+    public function addTaskBlocker(int $id, int $blockerId): string
+    {
+        $task = $this->task($id);
+        $this->useCases->addBlocker($task, $this->task($blockerId));
+
+        return $this->json($this->taskData($task, true));
+    }
+
+    public function removeTaskBlocker(int $id, int $blockerId): string
+    {
+        $task = $this->task($id);
+        $this->useCases->removeBlocker($task, $this->task($blockerId));
 
         return $this->json($this->taskData($task, true));
     }
@@ -144,6 +162,10 @@ final class ProjectBoard
             'status' => $task->getStatus()->value,
             'assigneeId' => $assignee?->getId(),
             'assignee' => $assignee?->getName(),
+            'assigneeIsHuman' => $assignee?->isHuman() ?? false,
+            'parentId' => $task->getParent()?->getId(),
+            'blockedByIds' => $task->getBlockedBy()->map(static fn (Task $t) => $t->getId())->getValues(),
+            'blocksIds' => $task->getBlocks()->map(static fn (Task $t) => $t->getId())->getValues(),
         ];
         if ($withDescription) {
             $data['description'] = $task->getDescription();

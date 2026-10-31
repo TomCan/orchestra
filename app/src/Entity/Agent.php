@@ -3,6 +3,7 @@
 namespace App\Entity;
 
 use App\Repository\AgentRepository;
+use App\Runner\HumanRunner;
 use Doctrine\ORM\Mapping as ORM;
 use Symfony\Component\Validator\Constraints as Assert;
 
@@ -147,6 +148,12 @@ class Agent
         $this->adapter = $adapter;
 
         return $this;
+    }
+
+    /** A person rather than a model: never run, works from the inbox. */
+    public function isHuman(): bool
+    {
+        return HumanRunner::key() === $this->adapter;
     }
 
     /**

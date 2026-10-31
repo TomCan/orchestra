@@ -13,6 +13,17 @@
         {{ task.status.label }} · assigned to {{ task.assignee ? task.assignee.name : 'nobody' }}
         · <a href="{{ path('task_edit', {id: task.id}) }}">Edit</a>
     </p>
+    {% if task.parent %}<p class="muted">Part of <a href="{{ path('task_show', {id: task.parent.id}) }}">{{ task.parent.title }}</a></p>{% endif %}
+    {% if task.blockedBy|length %}
+        <p class="muted">Waiting for:
+            {% for blocker in task.blockedBy %}<a href="{{ path('task_show', {id: blocker.id}) }}">{{ blocker.title }}</a>{{ loop.last ? '' : ', ' }}{% endfor %}
+        </p>
+    {% endif %}
+    {% if task.blocks|length %}
+        <p class="muted">Blocking:
+            {% for blocked in task.blocks %}<a href="{{ path('task_show', {id: blocked.id}) }}">{{ blocked.title }}</a>{{ loop.last ? '' : ', ' }}{% endfor %}
+        </p>
+    {% endif %}
     {% if task.description %}<p class="msg-body">{{ task.description }}</p>{% endif %}
 
     <form method="post" action="{{ path('task_status', {id: task.id}) }}">
@@ -25,12 +36,14 @@
         <button type="submit">Set status</button>
     </form>
 
-    <h2>Conversation</h2>
+    <h2>{{ task.assignee and task.assignee.human ? 'Remarks' : 'Conversation' }}</h2>
     {% if task.status.value == 'cancelled' and conversation %}<p class="muted task-note">This task is cancelled; the conversation is read-only.</p>{% endif %}
     {% if conversation %}
         {% include 'conversation/_thread.html.twig' %}
     {% else %}
-        {% if not task.assignee %}
+        {% if task.assignee and task.assignee.human %}
+            <p class="muted task-note">{{ task.assignee.name }} is a human: this task waits in the <a href="{{ path('inbox') }}">inbox</a>. Remarks added below stay with the task, and are passed on if it is reassigned to an agent.</p>
+        {% elseif not task.assignee %}
             <p class="muted task-note">Assign this task to an agent and set it to To do to start work.</p>
         {% elseif not task.status.startsWork %}
             <p class="muted task-note">{{ task.assignee.name }} will start once the status is To do.</p>

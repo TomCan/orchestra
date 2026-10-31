@@ -10,9 +10,11 @@ use Symfony\AI\Agent\Toolbox\Attribute\AsTool;
 #[AsTool('create_project', 'Create a project.', method: 'createProject')]
 #[AsTool('list_tasks', 'List tasks, optionally filtered by project, status (new, backlog, todo, in_progress, done, cancelled) and/or assignee.', method: 'listTasks')]
 #[AsTool('get_task', 'Read one task including its description.', method: 'getTask')]
-#[AsTool('create_task', 'Create a task in a project. Status defaults to new (no work yet). An assigned task with status todo starts the assignee on it.', method: 'createTask')]
+#[AsTool('create_task', 'Create a task in a project, optionally as a part of a parent task. Status defaults to new (no work yet). An assigned task with status todo starts the assignee on it, unless it is blocked.', method: 'createTask')]
 #[AsTool('update_task', 'Change the title and/or description of a task. Omitted fields are left unchanged.', method: 'updateTask')]
-#[AsTool('assign_task', 'Assign a task to an agent, or unassign it by omitting assigneeId. Assigning a task in todo/in_progress starts the assignee on it.', method: 'assignTask')]
+#[AsTool('assign_task', 'Assign a task to an agent, or unassign it by omitting assigneeId. Assigning a task in todo/in_progress starts the assignee on it. Humans (see list_agents, "human": true) can be assigned work too: it waits in their inbox and nothing starts. Decide first whether you need to hear back. If you do, make the task that needs the result wait for it with add_task_blocker; it then starts as soon as the human marks this task done. If you do not, you are done.', method: 'assignTask')]
+#[AsTool('add_task_blocker', 'Make a task wait for another one: task id cannot start until blocker blockerId is done. When the blocker is done, the waiting task moves to todo and its assignee is started, or told if already working on it. Use this to hear back from a human task.', method: 'addTaskBlocker')]
+#[AsTool('remove_task_blocker', 'Stop a task from waiting for a blocker (for example because the blocker was cancelled).', method: 'removeTaskBlocker')]
 #[AsTool('set_task_status', 'Set the status of a task: new, backlog, todo, in_progress, done or cancelled.', method: 'setTaskStatus')]
 final class ProjectTools
 {
@@ -63,10 +65,11 @@ final class ProjectTools
      * @param string|null $description what needs to be done and when it is done
      * @param int|null    $assigneeId  agent to assign the task to
      * @param string|null $status      initial status (default new)
+     * @param int|null    $parentId    task this one is a part of
      */
-    public function createTask(int $projectId, string $title, ?string $description = null, ?int $assigneeId = null, ?string $status = null): string
+    public function createTask(int $projectId, string $title, ?string $description = null, ?int $assigneeId = null, ?string $status = null, ?int $parentId = null): string
     {
-        return ToolErrors::run(fn () => $this->board->createTask($projectId, $title, $description, $assigneeId, $status));
+        return ToolErrors::run(fn () => $this->board->createTask($projectId, $title, $description, $assigneeId, $status, $parentId));
     }
 
     /**
@@ -86,6 +89,24 @@ final class ProjectTools
     public function assignTask(int $id, ?int $assigneeId = null): string
     {
         return ToolErrors::run(fn () => $this->board->assignTask($id, $assigneeId));
+    }
+
+    /**
+     * @param int $id        task that has to wait
+     * @param int $blockerId task it waits for
+     */
+    public function addTaskBlocker(int $id, int $blockerId): string
+    {
+        return ToolErrors::run(fn () => $this->board->addTaskBlocker($id, $blockerId));
+    }
+
+    /**
+     * @param int $id        task that was waiting
+     * @param int $blockerId task it no longer waits for
+     */
+    public function removeTaskBlocker(int $id, int $blockerId): string
+    {
+        return ToolErrors::run(fn () => $this->board->removeTaskBlocker($id, $blockerId));
     }
 
     /**

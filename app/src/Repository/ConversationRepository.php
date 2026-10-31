@@ -4,7 +4,9 @@ namespace App\Repository;
 
 use App\Entity\Agent;
 use App\Entity\Conversation;
+use App\Entity\ConversationMessage;
 use App\Entity\ConversationStatus;
+use App\Entity\MessageRole;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\Persistence\ManagerRegistry;
 
@@ -24,6 +26,29 @@ class ConversationRepository extends ServiceEntityRepository
     public function findByAgent(Agent $agent): array
     {
         return $this->findBy(['agent' => $agent], ['id' => 'DESC']);
+    }
+
+    /**
+     * Idle conversations whose latest message is from the agent and carries a question block (to be verified by the parser).
+     *
+     * @return list<Conversation>
+     */
+    public function findAwaitingAnswerCandidates(): array
+    {
+        $qb = $this->createQueryBuilder('c');
+
+        return $qb
+            ->join('c.messages', 'm')
+            ->where('c.status = :idle')
+            ->andWhere('m.role = :agent')
+            ->andWhere('m.content LIKE :block')
+            ->andWhere($qb->expr()->eq('m.id', '(SELECT MAX(l.id) FROM '.ConversationMessage::class.' l WHERE l.conversation = c)'))
+            ->setParameter('idle', ConversationStatus::Idle)
+            ->setParameter('agent', MessageRole::Agent)
+            ->setParameter('block', '%```questions%')
+            ->orderBy('c.id', 'DESC')
+            ->getQuery()
+            ->getResult();
     }
 
     /**

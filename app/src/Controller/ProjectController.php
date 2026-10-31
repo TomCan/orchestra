@@ -100,7 +100,7 @@ final class ProjectController extends AbstractController
         if ($form->isSubmitted() && $form->isValid()) {
             /** @var Task $data */
             $data = $form->getData();
-            $task = $this->tasks->addTask($project, $data->getTitle(), $data->getDescription(), $data->getAssignee(), $data->getStatus());
+            $task = $this->tasks->addTask($project, $data->getTitle(), $data->getDescription(), $data->getAssignee(), $data->getStatus(), blockedBy: $data->getBlockedBy()->toArray());
 
             return $this->redirectToRoute('task_show', ['id' => $task->getId()]);
         }
@@ -152,6 +152,11 @@ final class ProjectController extends AbstractController
             static fn (Agent $a) => AgentStatus::Active === $a->getStatus(),
         ));
 
-        return $this->createForm(TaskType::class, $task, ['assignee_choices' => $active]);
+        $blockers = array_values(array_filter(
+            $project->getTasks()->toArray(),
+            static fn (Task $t) => $t !== $task && $t->getStatus()->isOpen(),
+        ));
+
+        return $this->createForm(TaskType::class, $task, ['assignee_choices' => $active, 'blocker_choices' => $blockers]);
     }
 }

@@ -26,7 +26,7 @@
                     <td>{{ agent.reportsTo ? agent.reportsTo.name : '—' }}</td>
                     <td>{{ agent.adapter }}{% if agent.adapterConfig.model|default %} <span class="muted">· {{ agent.adapterConfig.model }}</span>{% endif %}</td>
                     <td>{{ agent.status.value }}</td>
-                    <td><a href="{{ path('conversation_new', {id: agent.id}) }}">Chat</a> · <a href="{{ path('agent_edit', {id: agent.id}) }}">Edit</a></td>
+                    <td>{% if not agent.human %}<a href="{{ path('conversation_new', {id: agent.id}) }}">Chat</a> · {% endif %}<a href="{{ path('agent_edit', {id: agent.id}) }}">Edit</a></td>
                 </tr>
             {% endfor %}
         </table>

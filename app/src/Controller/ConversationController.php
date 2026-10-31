@@ -30,6 +30,11 @@ final class ConversationController extends AbstractController
     #[Route('/agents/{id}/chat', name: 'conversation_new', requirements: ['id' => '\d+'])]
     public function new(Agent $agent, Request $request): Response
     {
+        if ($agent->isHuman()) {
+            $this->addFlash('error', sprintf('%s is a human; give them a task instead and it shows up in their inbox.', $agent->getName()));
+
+            return $this->redirectToRoute('agent_index');
+        }
         $form = $this->createForm(ChatMessageType::class, ['message' => (string) $request->query->get('message')])->handleRequest($request);
         if ($form->isSubmitted() && $form->isValid()) {
             $conversation = $this->conversations->start($agent, $form->get('message')->getData());

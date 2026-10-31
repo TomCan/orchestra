@@ -34,6 +34,7 @@
     <body>
         <nav>
             <strong>Orchestra</strong>
+            <a href="{{ path('inbox') }}">Inbox{% if inbox_count() %} ({{ inbox_count() }}){% endif %}</a>
             <a href="{{ path('agent_index') }}">Agents</a>
             <a href="{{ path('project_index') }}">Projects</a>
             <a href="{{ path('company_edit') }}">Company</a>

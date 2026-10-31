@@ -11,7 +11,8 @@ use App\Entity\TaskStatus;
 use Doctrine\ORM\EntityManagerInterface;
 
 /**
- * Use cases on projects and tasks. An assigned task that is ready for work starts the agent on it.
+ * Use cases on projects and tasks. An assigned task that is ready for work (and not blocked) starts the agent on it;
+ * finishing a task releases the tasks that were waiting for it.
  */
 final class Tasks
 {
@@ -30,9 +31,13 @@ final class Tasks
         return $project;
     }
 
-    public function addTask(Project $project, string $title, ?string $description = null, ?Agent $assignee = null, TaskStatus $status = TaskStatus::New): Task
+    /**
+     * @param list<Task> $blockedBy tasks that must be done first
+     */
+    public function addTask(Project $project, string $title, ?string $description = null, ?Agent $assignee = null, TaskStatus $status = TaskStatus::New, ?Task $parent = null, array $blockedBy = []): Task
     {
-        $task = (new Task($project))->setTitle($title)->setDescription($description)->setAssignee($assignee)->setStatus($status);
+        $task = (new Task($project))->setTitle($title)->setDescription($description)->setAssignee($assignee)->setStatus($status)->setParent($parent);
+        array_map($task->addBlockedBy(...), $blockedBy);
         $this->em->persist($task);
         $this->save($task);
 
@@ -50,15 +55,50 @@ final class Tasks
     }
 
     /**
-     * Persists the task, and starts the assignee on it when it is ready for work (assigned, To do / In progress)
-     * and the assignee has no conversation about it yet. The task briefing is the conversation's first message.
+     * Makes $task wait for $blocker. Rejects blockers that are already finished and loops (A waits for B waits for A).
+     */
+    public function addBlocker(Task $task, Task $blocker): void
+    {
+        if (TaskStatus::Done === $blocker->getStatus() || TaskStatus::Cancelled === $blocker->getStatus()) {
+            throw new \InvalidArgumentException(sprintf('Task %d is already %s, so there is nothing to wait for.', $blocker->getId(), $blocker->getStatus()->label()));
+        }
+        if ($blocker === $task || $blocker->dependsOn($task)) {
+            throw new \InvalidArgumentException(sprintf('Task %d cannot be blocked by task %d: that would make a loop.', $task->getId(), $blocker->getId()));
+        }
+        $task->addBlockedBy($blocker);
+        $this->em->flush();
+    }
+
+    public function removeBlocker(Task $task, Task $blocker): void
+    {
+        $task->removeBlockedBy($blocker);
+        $this->save($task);
+    }
+
+    /**
+     * Persists the task. A task that is done releases the tasks it was blocking. An assigned task that is ready for
+     * work (To do / In progress, nothing blocking it) and whose assignee has no conversation about it yet starts the
+     * assignee on it, with the task briefing as the conversation's first message. A human gets an empty conversation
+     * instead, to collect remarks, and is not "started".
      */
     public function save(Task $task): void
     {
         $this->em->flush();
 
+        if (TaskStatus::Done === $task->getStatus()) {
+            $this->release($task);
+        }
+
         $assignee = $task->getAssignee();
-        if (null === $assignee || AgentStatus::Active !== $assignee->getStatus() || !$task->getStatus()->startsWork() || null !== $task->getConversation()) {
+        if (null === $assignee || AgentStatus::Active !== $assignee->getStatus() || null !== $task->getConversation()) {
+            return;
+        }
+        if ($assignee->isHuman()) {
+            $task->getStatus()->isOpen() && $this->conversations->start($assignee, '', $task, $task->getTitle());
+
+            return;
+        }
+        if (!$task->getStatus()->startsWork() || $task->isBlocked()) {
             return;
         }
         $this->conversations->start($assignee, $this->briefing($task), $task, $task->getTitle());
@@ -66,12 +106,64 @@ final class Tasks
         $this->em->flush();
     }
 
+    /**
+     * The finished task stops blocking; a task that has no blockers left goes to To do. If its assignee is already
+     * working on it, they are told in that conversation instead of being started again.
+     */
+    private function release(Task $finished): void
+    {
+        foreach ($finished->getBlocks()->toArray() as $task) {
+            $task->removeBlockedBy($finished);
+            if ($task->isBlocked() || !$task->getStatus()->isOpen()) {
+                continue;
+            }
+
+            $assignee = $task->getAssignee();
+            $conversation = $task->getConversation();
+            if ($conversation && $assignee && !$assignee->isHuman() && $this->conversations->say($conversation, $this->unblockedMessage($finished))) {
+                $task->setStatus(TaskStatus::InProgress);
+            } else {
+                $task->setStatus(TaskStatus::Todo);
+            }
+            $this->save($task);
+        }
+        $this->em->flush();
+    }
+
+    private function unblockedMessage(Task $finished): string
+    {
+        $message = sprintf('The task "%s" (id %d) that was blocking this task is done.', $finished->getTitle(), $finished->getId());
+        if ($remarks = $this->remarks($finished)) {
+            $message .= "\n\nRemarks on it:\n".$remarks;
+        }
+
+        return $message;
+    }
+
+    /** What humans wrote in the task's conversations, oldest first; empty when there is nothing. */
+    private function remarks(Task $task): string
+    {
+        $lines = [];
+        foreach ($task->getConversations() as $conversation) {
+            if (!$conversation->getAgent()->isHuman()) {
+                continue;
+            }
+            foreach ($conversation->getMessages() as $message) {
+                $lines[] = sprintf('- %s: %s', $conversation->getAgent()->getName(), $message->getContent());
+            }
+        }
+
+        return implode("\n", $lines);
+    }
+
     private function briefing(Task $task): string
     {
         $project = $task->getProject();
         $text = sprintf("Task: %s (id %d)\nProject: %s (id %d)\nThe project's files (guidelines, procedures, earlier results) are available with list_project_files.", $task->getTitle(), $task->getId(), $project->getName(), $project->getId());
         $description = trim((string) $task->getDescription());
+        $text = '' === $description ? $text : $text."\n\n".$description;
 
-        return '' === $description ? $text : $text."\n\n".$description;
+        // Remarks made while the task was with a human carry over when it is reassigned.
+        return '' === ($remarks = $this->remarks($task)) ? $text : $text."\n\nRemarks added to this task earlier:\n".$remarks;
     }
 }

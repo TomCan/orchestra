@@ -13,6 +13,7 @@ use Symfony\Component\Messenger\MessageBusInterface;
 
 /**
  * Use cases on conversations: the owner talks, the agent answers asynchronously.
+ * With a human there is no answer: the thread just collects remarks.
  */
 final class Conversations
 {
@@ -29,6 +30,11 @@ final class Conversations
         $this->em->persist($conversation);
         $this->em->flush();
 
+        // A human's conversation is a notebook for remarks: it starts empty, and nobody answers.
+        if ($agent->isHuman()) {
+            return $conversation;
+        }
+
         if (!$this->say($conversation, $message)) {
             throw new \LogicException('A new conversation cannot be busy.');
         }
@@ -41,6 +47,12 @@ final class Conversations
      */
     public function say(Conversation $conversation, string $message): bool
     {
+        if ($conversation->getAgent()->isHuman()) {
+            $conversation->addMessage(MessageRole::User, trim($message));
+            $this->em->flush();
+
+            return true;
+        }
         if (!$this->conversations->claim($conversation)) {
             return false;
         }

@@ -10,6 +10,7 @@ use App\Repository\AgentRepository;
 use App\Repository\CompanyRepository;
 use App\Repository\TaskRepository;
 use App\Runner\AgentRunner;
+use App\Runner\HumanRunner;
 use App\Runner\RunnerRegistry;
 use App\Security\CurrentAgent;
 use Doctrine\ORM\EntityManagerInterface;
@@ -89,6 +90,9 @@ final class Staffing
     {
         $caller = $this->currentAgent->require();
         $adapter ??= $caller->getAdapter();
+        if (HumanRunner::key() === $adapter) {
+            throw new \InvalidArgumentException('Humans are added by the owner, you cannot hire one.');
+        }
         $runner = $this->runners->get($adapter);
 
         $agent = (new Agent($this->company()))
@@ -166,6 +170,7 @@ final class Staffing
             'name' => $agent->getName(),
             'title' => $agent->getTitle(),
             'status' => $agent->getStatus()->value,
+            'human' => $agent->isHuman(),
             'reportsToId' => $agent->getReportsTo()?->getId(),
             'reportsTo' => $agent->getReportsTo()?->getName(),
         ];
