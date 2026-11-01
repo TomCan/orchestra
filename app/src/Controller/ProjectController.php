@@ -16,6 +16,7 @@ use App\Repository\CompanyRepository;
 use App\Repository\ProjectRepository;
 use App\Storage\ProjectStorage;
 use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Bridge\Doctrine\Attribute\MapEntity;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -116,6 +117,15 @@ final class ProjectController extends AbstractController
         return $this->render('project/task.html.twig', [
             'task' => $task,
             'artifacts' => $this->files->list($task),
+            'assignee_choices' => array_values(array_filter(
+                $this->agents->findByCompany($task->getProject()->getCompany()),
+                static fn (Agent $a) => AgentStatus::Active === $a->getStatus(),
+            )),
+            // open tasks of the project that could block this one without making a loop
+            'blocker_choices' => array_values(array_filter(
+                $task->getProject()->getTasks()->toArray(),
+                static fn (Task $t) => $t !== $task && $t->getStatus()->isOpen() && !$task->getBlockedBy()->contains($t) && !$t->dependsOn($task),
+            )),
             'conversation' => $conversation,
             'form' => $conversation && TaskStatus::Cancelled !== $task->getStatus() ? $this->createForm(ChatMessageType::class, null, ['action' => $this->generateUrl('conversation_say', ['id' => $conversation->getId()])]) : null,
         ]);
@@ -159,6 +169,50 @@ final class ProjectController extends AbstractController
         $this->tasks->setStatus($task, $status);
 
         return $this->redirectToRoute('task_show', ['id' => $task->getId()]);
+    }
+
+    #[Route('/tasks/{id}/assignee', name: 'task_assign', requirements: ['id' => '\d+'], methods: ['POST'])]
+    public function assign(Task $task, Request $request): Response
+    {
+        $this->checkSidebarToken($task, $request);
+        $assignee = null;
+        if ('' !== (string) $request->request->get('assignee')) {
+            $assignee = $this->agents->find($request->request->getInt('assignee'));
+            if (!$assignee || $assignee->getCompany() !== $task->getProject()->getCompany() || AgentStatus::Active !== $assignee->getStatus()) {
+                throw $this->createNotFoundException();
+            }
+        }
+        $this->tasks->assign($task, $assignee);
+
+        return $this->redirectToRoute('task_show', ['id' => $task->getId()]);
+    }
+
+    #[Route('/tasks/{id}/blockers', name: 'task_blocker_add', requirements: ['id' => '\d+'], methods: ['POST'])]
+    public function addBlocker(Task $task, Request $request): Response
+    {
+        $this->checkSidebarToken($task, $request);
+        $blocker = $this->em->getRepository(Task::class)->find($request->request->getInt('blocker')) ?? throw $this->createNotFoundException();
+        try {
+            $this->tasks->addBlocker($task, $blocker);
+        } catch (\InvalidArgumentException $e) {
+            $this->addFlash('error', $e->getMessage());
+        }
+
+        return $this->redirectToRoute('task_show', ['id' => $task->getId()]);
+    }
+
+    #[Route('/tasks/{id}/blockers/{blocker}/remove', name: 'task_blocker_remove', requirements: ['id' => '\d+', 'blocker' => '\d+'], methods: ['POST'])]
+    public function removeBlocker(Task $task, #[MapEntity(id: 'blocker')] Task $blocker, Request $request): Response
+    {
+        $this->checkSidebarToken($task, $request);
+        $this->tasks->removeBlocker($task, $blocker);
+
+        return $this->redirectToRoute('task_show', ['id' => $task->getId()]);
+    }
+
+    private function checkSidebarToken(Task $task, Request $request): void
+    {
+        $this->isCsrfTokenValid('task-sidebar-'.$task->getId(), (string) $request->request->get('_token')) || throw $this->createAccessDeniedException();
     }
 
     private function taskForm(Task $task, Project $project): \Symfony\Component\Form\FormInterface

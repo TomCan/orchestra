@@ -64,6 +64,8 @@ final class ProjectTaskTest extends WebTestCase
         $briefing = $conversation->getMessages()->first()->getContent();
         self::assertStringContainsString('Write the landing page', $briefing);
         self::assertStringContainsString('Keep it short', $briefing);
+        self::assertStringContainsString(sprintf('set_task_status (id %d, status done)', $task->getId()), $briefing);
+        self::assertStringContainsString('Close the task by calling set_task_status', static::getContainer()->get(\App\Application\SystemPromptBuilder::class)->build($this->agent));
 
         $this->client->request('GET', '/tasks/'.$task->getId());
         self::assertSelectorTextContains('.msg-user', 'Write the landing page');
@@ -199,5 +201,36 @@ final class ProjectTaskTest extends WebTestCase
         self::assertSelectorExists('.status-in_progress');
         self::assertSelectorExists('.status-done');
         self::assertStringContainsString('padding-left: 2.1rem', $crawler->filter('tr:contains("Child") td')->first()->attr('style'));
+    }
+
+    public function testSidebarChangesStatusAssigneeAndBlockers(): void
+    {
+        $project = (new Project($this->agent->getCompany()))->setName('Side');
+        $this->em->persist($project);
+        $task = (new Task($project))->setTitle('Main');
+        $other = (new Task($project))->setTitle('Prerequisite');
+        $this->em->persist($task);
+        $this->em->persist($other);
+        $this->em->flush();
+        $id = $task->getId();
+
+        $this->client->request('GET', '/tasks/'.$id);
+        self::assertSelectorTextContains('.task-side', 'Created');
+        $this->client->submitForm('Set assignee', ['assignee' => $this->agent->getId()]);
+        self::assertSame($this->agent->getId(), $this->em->find(Task::class, $id)->getAssignee()->getId());
+
+        $this->client->request('GET', '/tasks/'.$id);
+        $this->client->submitForm('Add blocker', ['blocker' => $other->getId()]);
+        self::assertTrue($this->em->find(Task::class, $id)->isBlocked());
+
+        $crawler = $this->client->request('GET', '/tasks/'.$id);
+        self::assertSelectorTextContains('.task-side ul', 'Prerequisite');
+        $this->client->submit($crawler->filter('.task-side button.link')->form());
+        self::assertFalse($this->em->find(Task::class, $id)->isBlocked());
+
+        $this->client->request('GET', '/tasks/'.$id);
+        $this->client->submitForm('Set status', ['status' => 'backlog']);
+        self::assertSame(TaskStatus::Backlog, $this->em->find(Task::class, $id)->getStatus());
+        self::assertGreaterThanOrEqual($this->em->find(Task::class, $id)->getCreatedAt(), $this->em->find(Task::class, $id)->getUpdatedAt());
     }
 }

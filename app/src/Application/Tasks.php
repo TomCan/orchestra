@@ -68,7 +68,7 @@ final class Tasks
         if ($blocker === $task || $blocker->dependsOn($task)) {
             throw new \InvalidArgumentException(sprintf('Task %d cannot be blocked by task %d: that would make a loop.', $task->getId(), $blocker->getId()));
         }
-        $task->addBlockedBy($blocker);
+        $task->addBlockedBy($blocker)->touch();
         $this->em->flush();
     }
 
@@ -86,6 +86,7 @@ final class Tasks
      */
     public function save(Task $task): void
     {
+        $task->touch();
         $this->em->flush();
 
         if (TaskStatus::Done === $task->getStatus()) {
@@ -165,7 +166,8 @@ final class Tasks
     private function briefing(Task $task): string
     {
         $project = $task->getProject();
-        $text = sprintf("Task: %s (id %d)\nProject: %s (id %d)\nThe project's files (guidelines, procedures, earlier results) are available with list_project_files.\nSave the end product of this task as artifacts with write_task_artifact; the artifacts of other tasks can be read with list_task_artifacts and read_task_artifact.", $task->getTitle(), $task->getId(), $project->getName(), $project->getId());
+        $text = sprintf("Task: %s (id %d)\nProject: %s (id %d)\nThe project's files (guidelines, procedures, earlier results) are available with list_project_files.\nSave the end product of this task as artifacts with write_task_artifact; the artifacts of other tasks can be read with list_task_artifacts and read_task_artifact.", $task->getTitle(), $task->getId(), $project->getName(), $project->getId())
+            .sprintf("\nWhen the work is finished, close this task yourself with set_task_status (id %d, status done); other tasks may be waiting for it.", $task->getId());
         $description = trim((string) $task->getDescription());
         $text = '' === $description ? $text : $text."\n\n".$description;
 

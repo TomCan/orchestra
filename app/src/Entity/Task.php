@@ -68,6 +68,9 @@ class Task
     #[ORM\Column]
     private \DateTimeImmutable $createdAt;
 
+    #[ORM\Column(nullable: true)]
+    private ?\DateTimeImmutable $updatedAt = null;
+
     public function __construct(Project $project)
     {
         $this->project = $project;
@@ -233,5 +236,18 @@ class Task
     public function getCreatedAt(): \DateTimeImmutable
     {
         return $this->createdAt;
+    }
+
+    /** When the task itself (status, assignee, blockers, text) last changed; conversation activity does not count. */
+    public function getUpdatedAt(): \DateTimeImmutable
+    {
+        return $this->updatedAt ?? $this->createdAt;
+    }
+
+    public function touch(): static
+    {
+        $this->updatedAt = new \DateTimeImmutable();
+
+        return $this;
     }
 }

@@ -4,26 +4,28 @@
 
 {% block head %}
     {% if conversation and conversation.status.value == 'working' %}<meta http-equiv="refresh" content="3">{% endif %}
+    <style>
+        body { max-width: 72rem; }
+        .task-layout { display: grid; grid-template-columns: minmax(0, 1fr) 17rem; gap: 2rem; align-items: start; }
+        .task-side { border: 1px solid #d0d7de; border-radius: 8px; padding: .75rem 1rem; background: #f6f8fa; font-size: .9rem; }
+        .task-side h3 { margin: 1rem 0 .25rem; font-size: .75rem; text-transform: uppercase; color: #59636e; }
+        .task-side h3:first-child { margin-top: 0; }
+        .task-side form { display: flex; gap: .25rem; margin: 0; }
+        .task-side select { flex: 1; min-width: 0; }
+        .task-side button { padding: .2rem .55rem; }
+        .task-side ul { list-style: none; padding: 0; margin: 0 0 .4rem; }
+        .task-side li { display: flex; justify-content: space-between; align-items: baseline; gap: .25rem; }
+        .task-side button.link { background: none; border: 0; color: #cf222e; padding: 0 .25rem; }
+        @media (max-width: 52rem) { .task-layout { grid-template-columns: 1fr; } }
+    </style>
 {% endblock %}
 
 {% block body %}
     <p class="muted"><a href="{{ path('project_show', {id: task.project.id}) }}">&larr; {{ task.project.name }}</a></p>
     <h1>{% include '_status.html.twig' with {status: task.status} %}{{ task.title }}</h1>
-    <p class="muted">
-        {{ task.status.label }} · assigned to {{ task.assignee ? task.assignee.name : 'nobody' }}
-        · <a href="{{ path('task_edit', {id: task.id}) }}">Edit</a>
-    </p>
-    {% if task.parent %}<p class="muted">Part of <a href="{{ path('task_show', {id: task.parent.id}) }}">{{ task.parent.title }}</a></p>{% endif %}
-    {% if task.blockedBy|length %}
-        <p class="muted">Waiting for:
-            {% for blocker in task.blockedBy %}<a href="{{ path('task_show', {id: blocker.id}) }}">{{ blocker.title }}</a>{{ loop.last ? '' : ', ' }}{% endfor %}
-        </p>
-    {% endif %}
-    {% if task.blocks|length %}
-        <p class="muted">Blocking:
-            {% for blocked in task.blocks %}<a href="{{ path('task_show', {id: blocked.id}) }}">{{ blocked.title }}</a>{{ loop.last ? '' : ', ' }}{% endfor %}
-        </p>
-    {% endif %}
+
+    <div class="task-layout">
+    <div class="task-main">
     {% if task.description %}<p class="msg-body">{{ task.description }}</p>{% endif %}
 
     <h2>Artifacts</h2>
@@ -36,16 +38,6 @@
             {% endfor %}
         </ul>
     {% endif %}
-
-    <form method="post" action="{{ path('task_status', {id: task.id}) }}">
-        <input type="hidden" name="_token" value="{{ csrf_token('task-status-' ~ task.id) }}">
-        <select name="status" style="width: auto">
-            {% for status in enum_cases('App\\Entity\\TaskStatus') %}
-                <option value="{{ status.value }}"{% if status == task.status %} selected{% endif %}>{{ status.label }}</option>
-            {% endfor %}
-        </select>
-        <button type="submit">Set status</button>
-    </form>
 
     <h2>{{ task.assignee and task.assignee.human ? 'Remarks' : 'Conversation' }}</h2>
     {% if task.status.value == 'cancelled' and conversation %}<p class="muted task-note">This task is cancelled; the conversation is read-only.</p>{% endif %}
@@ -60,4 +52,79 @@
             <p class="muted task-note">{{ task.assignee.name }} will start once the status is To do.</p>
         {% endif %}
     {% endif %}
+    </div>
+
+    <aside class="task-side">
+        {% set token = csrf_token('task-sidebar-' ~ task.id) %}
+        <h3>Status</h3>
+        <form method="post" action="{{ path('task_status', {id: task.id}) }}">
+            <input type="hidden" name="_token" value="{{ csrf_token('task-status-' ~ task.id) }}">
+            <select name="status" aria-label="Status">
+                {% for status in enum_cases('App\\Entity\\TaskStatus') %}
+                    <option value="{{ status.value }}"{% if status == task.status %} selected{% endif %}>{{ status.label }}</option>
+                {% endfor %}
+            </select>
+            <button type="submit">Set status</button>
+        </form>
+
+        <h3>Assignee</h3>
+        <form method="post" action="{{ path('task_assign', {id: task.id}) }}">
+            <input type="hidden" name="_token" value="{{ token }}">
+            <select name="assignee" aria-label="Assignee">
+                <option value="">— nobody —</option>
+                {% for agent in assignee_choices %}
+                    <option value="{{ agent.id }}"{% if agent == task.assignee %} selected{% endif %}>{{ agent.name }}{{ agent.human ? ' (human)' : '' }}</option>
+                {% endfor %}
+            </select>
+            <button type="submit">Set assignee</button>
+        </form>
+
+        <h3>Dates</h3>
+        <div>Created {{ task.createdAt|date('Y-m-d H:i') }}</div>
+        <div>Updated {{ task.updatedAt|date('Y-m-d H:i') }}</div>
+
+        {% if task.parent %}
+            <h3>Part of</h3>
+            <div><a href="{{ path('task_show', {id: task.parent.id}) }}">{{ task.parent.title }}</a></div>
+        {% endif %}
+
+        <h3>Waiting for</h3>
+        {% if task.blockedBy|length %}
+            <ul>
+                {% for blocker in task.blockedBy %}
+                    <li>
+                        <span>{% include '_status.html.twig' with {status: blocker.status} %}<a href="{{ path('task_show', {id: blocker.id}) }}">{{ blocker.title }}</a></span>
+                        <form method="post" action="{{ path('task_blocker_remove', {id: task.id, blocker: blocker.id}) }}">
+                            <input type="hidden" name="_token" value="{{ token }}">
+                            <button type="submit" class="link" title="Stop waiting for this" aria-label="Remove blocker {{ blocker.title }}">&times;</button>
+                        </form>
+                    </li>
+                {% endfor %}
+            </ul>
+        {% else %}
+            <p class="muted">Nothing.</p>
+        {% endif %}
+        {% if blocker_choices %}
+            <form method="post" action="{{ path('task_blocker_add', {id: task.id}) }}">
+                <input type="hidden" name="_token" value="{{ token }}">
+                <select name="blocker" aria-label="Add a task to wait for">
+                    {% for candidate in blocker_choices %}<option value="{{ candidate.id }}">#{{ candidate.id }} {{ candidate.title }}</option>{% endfor %}
+                </select>
+                <button type="submit">Add blocker</button>
+            </form>
+        {% endif %}
+
+        {% if task.blocks|length %}
+            <h3>Blocking</h3>
+            <ul>
+                {% for blocked in task.blocks %}
+                    <li><span>{% include '_status.html.twig' with {status: blocked.status} %}<a href="{{ path('task_show', {id: blocked.id}) }}">{{ blocked.title }}</a></span></li>
+                {% endfor %}
+            </ul>
+        {% endif %}
+
+        <h3>Task</h3>
+        <a href="{{ path('task_edit', {id: task.id}) }}">Edit title and description</a>
+    </aside>
+    </div>
 {% endblock %}
