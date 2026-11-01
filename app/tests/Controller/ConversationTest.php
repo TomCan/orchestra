@@ -202,6 +202,21 @@ final class ConversationTest extends WebTestCase
         self::assertSelectorTextContains('.msg-user .msg-body', '**not bold**');
     }
 
+    public function testMarkdownTablesAreRendered(): void
+    {
+        $conversation = new Conversation($this->agent, 'Tbl');
+        $conversation->addMessage(MessageRole::User, 'Hi');
+        $conversation->addMessage(MessageRole::Agent, "| Name | Role |\n|------|------|\n| Rhea | Release owner |\n\n~~old~~");
+        $this->em->persist($conversation);
+        $this->em->flush();
+
+        $this->client->request('GET', '/conversations/'.$conversation->getId());
+
+        self::assertSelectorTextContains('.msg-markdown table th', 'Name');
+        self::assertSelectorTextContains('.msg-markdown table td', 'Rhea');
+        self::assertSelectorExists('.msg-markdown del');
+    }
+
     private function handler(AgentRunner $runner): RunConversationTurnHandler
     {
         return new RunConversationTurnHandler($this->em, new RunnerRegistry([$runner]), static::getContainer()->get(SystemPromptBuilder::class));
