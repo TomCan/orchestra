@@ -1,0 +1,21 @@
+{
+    "label": "Reviewer (read-only)",
+    "allow": [
+        "Read",
+        "Glob",
+        "Grep",
+        "Bash(git status:*)",
+        "Bash(git diff:*)",
+        "Bash(git log:*)",
+        "Bash(git show:*)",
+        "Bash(ls:*)",
+        "Bash(git -C * status*)",
+        "Bash(git -C * diff*)",
+        "Bash(git -C * log*)",
+        "Bash(git -C * show*)"
+    ],
+    "deny": [
+        "Edit",
+        "Write"
+    ]
+}

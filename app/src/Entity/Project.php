@@ -5,8 +5,10 @@ namespace App\Entity;
 use App\Repository\ProjectRepository;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
+use App\Runner\PermissionPolicy;
 use Doctrine\ORM\Mapping as ORM;
 use Symfony\Component\Validator\Constraints as Assert;
+use Symfony\Component\Validator\Context\ExecutionContextInterface;
 
 /**
  * A body of work toward a company goal; holds tasks.
@@ -30,6 +32,10 @@ class Project
 
     #[ORM\Column(type: 'text', nullable: true)]
     private ?string $description = null;
+
+    /** JSON with `allow`, `deny`, `additionalDirectories` rule lists, merged on top of the agent's role profile. */
+    #[ORM\Column(type: 'text', nullable: true)]
+    private ?string $permissions = null;
 
     /** @var Collection<int, Task> */
     #[ORM\OneToMany(mappedBy: 'project', targetEntity: Task::class)]
@@ -78,6 +84,26 @@ class Project
         $this->description = $description;
 
         return $this;
+    }
+
+    public function getPermissions(): ?string
+    {
+        return $this->permissions;
+    }
+
+    public function setPermissions(?string $permissions): static
+    {
+        $this->permissions = '' === trim((string) $permissions) ? null : $permissions;
+
+        return $this;
+    }
+
+    #[Assert\Callback]
+    public function validatePermissions(ExecutionContextInterface $context): void
+    {
+        if (null !== $error = PermissionPolicy::validateOverrides($this->permissions)) {
+            $context->buildViolation($error)->atPath('permissions')->addViolation();
+        }
     }
 
     /**

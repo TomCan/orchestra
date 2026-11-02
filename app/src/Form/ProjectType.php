@@ -17,6 +17,11 @@ final class ProjectType extends AbstractType
         $builder
             ->add('name', TextType::class)
             ->add('description', TextareaType::class, ['required' => false, 'attr' => ['rows' => 5], 'help' => 'What is this project for, and when is it done?'])
+            ->add('permissions', TextareaType::class, [
+                'required' => false,
+                'attr' => ['rows' => 8, 'spellcheck' => 'false', 'placeholder' => "{\n  \"allow\": [\"Bash(make:*)\"],\n  \"deny\": [\"Edit(./**/migrations/**)\"],\n  \"additionalDirectories\": []\n}"],
+                'help' => 'Optional extra Claude Code permissions for agents working on this project, merged on top of their role profile. JSON with allow, deny and additionalDirectories lists; a deny rule always wins.',
+            ])
             ->add('save', SubmitType::class, ['label' => 'Save'])
         ;
     }

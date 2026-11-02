@@ -1,0 +1,31 @@
+{
+    "label": "Developer",
+    "allow": [
+        "Read",
+        "Glob",
+        "Grep",
+        "Edit",
+        "Write",
+        "Bash(git status:*)",
+        "Bash(git diff:*)",
+        "Bash(git log:*)",
+        "Bash(git add:*)",
+        "Bash(git commit:*)",
+        "Bash(git checkout:*)",
+        "Bash(git clone:*)",
+        "Bash(php:*)",
+        "Bash(composer:*)",
+        "Bash(vendor/bin/phpunit:*)",
+        "Bash(ls:*)",
+        "Bash(mkdir:*)",
+        "Bash(git -C * status*)",
+        "Bash(git -C * diff*)",
+        "Bash(git -C * log*)",
+        "Bash(git -C * add*)",
+        "Bash(git -C * commit*)"
+    ],
+    "deny": [
+        "Bash(git push:*)",
+        "Bash(git -C * push*)"
+    ]
+}

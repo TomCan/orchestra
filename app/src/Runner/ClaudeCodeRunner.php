@@ -15,6 +15,7 @@ final class ClaudeCodeRunner implements AgentRunner
 {
     private const MCP_SERVER = 'orchestra';
     private const TIMEOUT_SECONDS = 900;
+    private const DEFAULT_PROFILE = 'manager';
 
     public function __construct(
         private readonly RunTokenManager $tokens,
@@ -22,6 +23,7 @@ final class ClaudeCodeRunner implements AgentRunner
         private readonly string $publicUrl,
         #[Autowire('%kernel.project_dir%/var/agents')]
         private readonly string $agentsDir,
+        private readonly PermissionPolicy $permissions,
     ) {
     }
 
@@ -39,7 +41,8 @@ final class ClaudeCodeRunner implements AgentRunner
     {
         return [
             new ConfigField('model', 'Model', help: 'Alias (sonnet, opus, ...) or full name; empty = Claude Code default'),
-            new ConfigField('permissionMode', 'Permission mode', 'choice', default: 'acceptEdits', choices: [
+            new ConfigField('permissionProfile', 'Permission profile', 'choice', default: self::DEFAULT_PROFILE, choices: $this->permissions->profileChoices(), help: 'Role-based allow/deny rules from config/permissions/roles; least privilege by default'),
+            new ConfigField('permissionMode', 'Permission mode', 'choice', default: 'dontAsk', choices: [
                 'Accept edits' => 'acceptEdits',
                 'Plan only' => 'plan',
                 'Don\'t ask (deny unlisted)' => 'dontAsk',
@@ -63,15 +66,21 @@ final class ClaudeCodeRunner implements AgentRunner
             'headers' => ['Authorization' => 'Bearer '.$this->tokens->issue((int) $context->agent->getId(), self::TIMEOUT_SECONDS + 300)],
         ]]], JSON_THROW_ON_ERROR);
 
+        // Passed inline (not written into the working directory) so the agent cannot edit its own permissions.
+        $settings = $this->permissions->settings($config['permissionProfile'] ?? self::DEFAULT_PROFILE, $context->project);
+
         $command = [
             'claude', '-p',
             '--output-format', 'json',
             '--append-system-prompt', $context->systemPrompt,
             '--mcp-config', $mcpConfig,
             '--strict-mcp-config',
-            '--allowedTools', 'mcp__'.self::MCP_SERVER,
-            '--permission-mode', (string) ($config['permissionMode'] ?? 'acceptEdits'),
+            '--settings', json_encode($settings, JSON_THROW_ON_ERROR),
+            '--permission-mode', (string) ($config['permissionMode'] ?? 'dontAsk'),
         ];
+        foreach ($settings['permissions']['additionalDirectories'] as $directory) {
+            array_push($command, '--add-dir', $directory);
+        }
         if (null !== $context->sessionId) {
             array_push($command, '--resume', $context->sessionId);
         }

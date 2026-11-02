@@ -1,0 +1,5 @@
+{
+    "label": "Manager (no shell, no file writes)",
+    "allow": ["Read", "Glob", "Grep"],
+    "deny": ["Edit", "Write", "Bash"]
+}

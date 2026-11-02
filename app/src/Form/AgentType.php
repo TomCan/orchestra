@@ -13,6 +13,8 @@ use Symfony\Component\Form\Extension\Core\Type\TextareaType;
 use Symfony\Component\Form\Extension\Core\Type\SubmitType;
 use Symfony\Component\Form\Extension\Core\Type\TextType;
 use Symfony\Component\Form\FormBuilderInterface;
+use Symfony\Component\Form\FormEvent;
+use Symfony\Component\Form\FormEvents;
 use Symfony\Component\OptionsResolver\OptionsResolver;
 use Symfony\Component\Validator\Constraints\NotBlank;
 
@@ -52,6 +54,16 @@ final class AgentType extends AbstractType
             };
         }
         $builder->add($config);
+        // Agents saved before a setting existed must show its default, not the first choice the browser preselects.
+        $builder->addEventListener(FormEvents::POST_SET_DATA, static function (FormEvent $event) use ($runner): void {
+            $current = $event->getForm()->get('adapterConfig')->getData() ?? [];
+            foreach ($runner->configFields() as $field) {
+                if (null !== $field->default && !\array_key_exists($field->name, $current)) {
+                    $current[$field->name] = $field->default;
+                }
+            }
+            $event->getForm()->get('adapterConfig')->setData($current);
+        });
         $builder->add('save', SubmitType::class, ['label' => 'Save']);
     }
 

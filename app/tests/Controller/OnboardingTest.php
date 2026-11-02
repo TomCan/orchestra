@@ -55,7 +55,7 @@ final class OnboardingTest extends WebTestCase
         self::assertSame($consultant, $task->getAssignee());
         self::assertNotNull($task->getConversation());
         self::assertSame('claude_code', $consultant->getAdapter());
-        self::assertSame(['model' => 'sonnet', 'permissionMode' => 'acceptEdits'], $consultant->getAdapterConfig());
+        self::assertSame(['model' => 'sonnet', 'permissionProfile' => 'manager', 'permissionMode' => 'dontAsk'], $consultant->getAdapterConfig());
 
         // 3. manual native agent reporting to the consultant
         $this->client->request('GET', '/agents/new/symfony_ai');

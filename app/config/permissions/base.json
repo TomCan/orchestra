@@ -1,0 +1,15 @@
+{
+    "allow": ["mcp__orchestra"],
+    "deny": [
+        "Read(./**/.env)",
+        "Read(./**/.env.*)",
+        "Edit(./**/.env)",
+        "Edit(./**/.env.*)",
+        "Edit(./**/.git/config)",
+        "Bash(sudo:*)",
+        "Bash(rm -rf:*)",
+        "Bash(curl:*)",
+        "Bash(wget:*)"
+    ],
+    "additionalDirectories": []
+}
