@@ -37,7 +37,7 @@ final class TaskType extends AbstractType
             ->add('blockedBy', EntityType::class, [
                 'class' => Task::class,
                 'choices' => $options['blocker_choices'],
-                'choice_label' => static fn (Task $t) => sprintf('#%d %s', $t->getId(), $t->getTitle()),
+                'choice_label' => static fn (Task $t) => sprintf('%s %s', $t->getKey(), $t->getTitle()),
                 'multiple' => true,
                 'required' => false,
                 'label' => 'Waits for',

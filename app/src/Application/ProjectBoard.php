@@ -47,6 +47,7 @@ final class ProjectBoard
     {
         return $this->json(array_map(fn (Project $p) => [
             'id' => $p->getId(),
+            'key' => $p->getKey(),
             'name' => $p->getName(),
             'description' => $p->getDescription(),
             'openTasks' => $this->tasks->count([
@@ -56,9 +57,9 @@ final class ProjectBoard
         ], $this->projects->findByCompany($this->company())));
     }
 
-    public function createProject(string $name, ?string $description = null): string
+    public function createProject(string $name, ?string $description = null, ?string $key = null): string
     {
-        $project = $this->useCases->createProject($this->company(), $name, $description);
+        $project = $this->useCases->createProject($this->company(), $name, $description, $key);
 
         return $this->json($this->projectData($project));
     }
@@ -179,7 +180,7 @@ final class ProjectBoard
     /** @return array<string, mixed> */
     private function projectData(Project $project): array
     {
-        return ['id' => $project->getId(), 'name' => $project->getName(), 'description' => $project->getDescription()];
+        return ['id' => $project->getId(), 'key' => $project->getKey(), 'name' => $project->getName(), 'description' => $project->getDescription()];
     }
 
     /** @return array<string, mixed> */
@@ -188,6 +189,7 @@ final class ProjectBoard
         $assignee = $task->getAssignee();
         $data = [
             'id' => $task->getId(),
+            'key' => $task->getKey(),
             'projectId' => $task->getProject()->getId(),
             'project' => $task->getProject()->getName(),
             'title' => $task->getTitle(),

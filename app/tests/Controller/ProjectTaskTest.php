@@ -42,8 +42,9 @@ final class ProjectTaskTest extends WebTestCase
     public function testAssignedTaskStartsAConversationWithTheAssignee(): void
     {
         $this->client->request('GET', '/projects/new');
-        $this->client->submitForm('Save', ['project[name]' => 'Launch']);
+        $this->client->submitForm('Save', ['project[name]' => 'Launch', 'project[key]' => 'lnch']);
         $project = $this->em->getRepository(Project::class)->findOneBy(['name' => 'Launch']);
+        self::assertSame('LNCH', $project->getKey());
         self::assertResponseRedirects('/projects/'.$project->getId());
 
         $this->client->request('GET', '/projects/'.$project->getId().'/tasks/new');
@@ -56,6 +57,7 @@ final class ProjectTaskTest extends WebTestCase
         $task = $this->em->getRepository(Task::class)->findOneBy([]);
         self::assertResponseRedirects('/tasks/'.$task->getId());
 
+        self::assertSame('LNCH-1', $task->getKey());
         self::assertSame(TaskStatus::InProgress, $task->getStatus());
         $conversation = $task->getConversation();
         self::assertNotNull($conversation);
@@ -73,7 +75,7 @@ final class ProjectTaskTest extends WebTestCase
 
     public function testUnassignedTaskGetsConversationOnceAssignedAndReady(): void
     {
-        $project = (new Project($this->agent->getCompany()))->setName('Launch');
+        $project = (new Project($this->agent->getCompany()))->setKey('LAUNCH')->setName('Launch');
         $this->em->persist($project);
         $this->em->flush();
 
@@ -96,7 +98,7 @@ final class ProjectTaskTest extends WebTestCase
 
     public function testMarkTaskDone(): void
     {
-        $project = (new Project($this->agent->getCompany()))->setName('Launch');
+        $project = (new Project($this->agent->getCompany()))->setKey('LAUNCH')->setName('Launch');
         $task = (new Task($project))->setTitle('Plan');
         $this->em->persist($project);
         $this->em->persist($task);
@@ -122,7 +124,7 @@ final class ProjectTaskTest extends WebTestCase
     #[DataProvider('noWorkStatuses')]
     public function testAssigneeDoesNotStartOnTasksThatAreNotReady(string $status): void
     {
-        $project = (new Project($this->agent->getCompany()))->setName('Launch');
+        $project = (new Project($this->agent->getCompany()))->setKey('LAUNCH')->setName('Launch');
         $this->em->persist($project);
         $this->em->flush();
 
@@ -137,7 +139,7 @@ final class ProjectTaskTest extends WebTestCase
 
     public function testMovingAnAssignedNewTaskToTodoStartsWork(): void
     {
-        $project = (new Project($this->agent->getCompany()))->setName('Launch');
+        $project = (new Project($this->agent->getCompany()))->setKey('LAUNCH')->setName('Launch');
         $task = (new Task($project))->setTitle('Plan')->setAssignee($this->agent);
         $this->em->persist($project);
         $this->em->persist($task);
@@ -155,7 +157,7 @@ final class ProjectTaskTest extends WebTestCase
 
     public function testCancelledTaskKeepsItsConversationReadOnly(): void
     {
-        $project = (new Project($this->agent->getCompany()))->setName('Launch');
+        $project = (new Project($this->agent->getCompany()))->setKey('LAUNCH')->setName('Launch');
         $this->em->persist($project);
         $this->em->flush();
         $this->client->request('GET', '/projects/'.$project->getId().'/tasks/new');
@@ -182,7 +184,7 @@ final class ProjectTaskTest extends WebTestCase
 
     public function testProjectOverviewShowsStatusIconsAndIndentsChildren(): void
     {
-        $project = (new Project($this->agent->getCompany()))->setName('Tree');
+        $project = (new Project($this->agent->getCompany()))->setKey('TREE')->setName('Tree');
         $this->em->persist($project);
         $root = (new Task($project))->setTitle('Root')->setStatus(TaskStatus::InProgress);
         $other = (new Task($project))->setTitle('Other')->setStatus(TaskStatus::Done);
@@ -205,7 +207,7 @@ final class ProjectTaskTest extends WebTestCase
 
     public function testSidebarChangesStatusAssigneeAndBlockers(): void
     {
-        $project = (new Project($this->agent->getCompany()))->setName('Side');
+        $project = (new Project($this->agent->getCompany()))->setKey('SIDE')->setName('Side');
         $this->em->persist($project);
         $task = (new Task($project))->setTitle('Main');
         $other = (new Task($project))->setTitle('Prerequisite');

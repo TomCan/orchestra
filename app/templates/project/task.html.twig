@@ -1,6 +1,6 @@
 {% extends 'base.html.twig' %}
 
-{% block title %}{{ task.title }} · Orchestra{% endblock %}
+{% block title %}{{ task.key }} {{ task.title }} · Orchestra{% endblock %}
 
 {% block head %}
     {% if conversation and conversation.status.value == 'working' %}<meta http-equiv="refresh" content="3">{% endif %}
@@ -22,7 +22,7 @@
 
 {% block body %}
     <p class="muted"><a href="{{ path('project_show', {id: task.project.id}) }}">&larr; {{ task.project.name }}</a></p>
-    <h1>{% include '_status.html.twig' with {status: task.status} %}{{ task.title }}</h1>
+    <h1>{% include '_status.html.twig' with {status: task.status} %}<span class="muted">{{ task.key }}</span> {{ task.title }}</h1>
 
     <div class="task-layout">
     <div class="task-main">
@@ -93,7 +93,7 @@
             <ul>
                 {% for blocker in task.blockedBy %}
                     <li>
-                        <span>{% include '_status.html.twig' with {status: blocker.status} %}<a href="{{ path('task_show', {id: blocker.id}) }}">{{ blocker.title }}</a></span>
+                        <span>{% include '_status.html.twig' with {status: blocker.status} %}<a href="{{ path('task_show', {id: blocker.id}) }}">{{ blocker.key }} {{ blocker.title }}</a></span>
                         <form method="post" action="{{ path('task_blocker_remove', {id: task.id, blocker: blocker.id}) }}">
                             <input type="hidden" name="_token" value="{{ token }}">
                             <button type="submit" class="link" title="Stop waiting for this" aria-label="Remove blocker {{ blocker.title }}">&times;</button>
@@ -108,7 +108,7 @@
             <form method="post" action="{{ path('task_blocker_add', {id: task.id}) }}">
                 <input type="hidden" name="_token" value="{{ token }}">
                 <select name="blocker" aria-label="Add a task to wait for">
-                    {% for candidate in blocker_choices %}<option value="{{ candidate.id }}">#{{ candidate.id }} {{ candidate.title }}</option>{% endfor %}
+                    {% for candidate in blocker_choices %}<option value="{{ candidate.id }}">{{ candidate.key }} {{ candidate.title }}</option>{% endfor %}
                 </select>
                 <button type="submit">Add blocker</button>
             </form>
@@ -118,7 +118,7 @@
             <h3>Blocking</h3>
             <ul>
                 {% for blocked in task.blocks %}
-                    <li><span>{% include '_status.html.twig' with {status: blocked.status} %}<a href="{{ path('task_show', {id: blocked.id}) }}">{{ blocked.title }}</a></span></li>
+                    <li><span>{% include '_status.html.twig' with {status: blocked.status} %}<a href="{{ path('task_show', {id: blocked.id}) }}">{{ blocked.key }} {{ blocked.title }}</a></span></li>
                 {% endfor %}
             </ul>
         {% endif %}

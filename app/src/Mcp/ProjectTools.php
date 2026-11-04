@@ -23,10 +23,10 @@ final class ProjectTools
         return ToolErrors::run(fn () => $this->board->listProjects());
     }
 
-    #[McpTool(name: 'create_project', description: 'Create a project.')]
-    public function createProject(string $name, ?string $description = null): string
+    #[McpTool(name: 'create_project', description: 'Create a project. Its key (1-10 capital letters/digits, unique, e.g. PROJ) prefixes the task numbers (PROJ-7); omit it to have one derived from the name.')]
+    public function createProject(string $name, ?string $description = null, ?string $key = null): string
     {
-        return ToolErrors::run(fn () => $this->board->createProject($name, $description));
+        return ToolErrors::run(fn () => $this->board->createProject($name, $description, $key));
     }
 
     #[McpTool(name: 'list_tasks', description: 'List tasks, optionally filtered by project, status (new, backlog, todo, in_progress, done, cancelled) and/or assignee.')]

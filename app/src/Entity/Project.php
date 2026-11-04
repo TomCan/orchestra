@@ -7,6 +7,7 @@ use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
 use App\Runner\PermissionPolicy;
 use Doctrine\ORM\Mapping as ORM;
+use Symfony\Bridge\Doctrine\Validator\Constraints\UniqueEntity;
 use Symfony\Component\Validator\Constraints as Assert;
 use Symfony\Component\Validator\Context\ExecutionContextInterface;
 
@@ -14,6 +15,7 @@ use Symfony\Component\Validator\Context\ExecutionContextInterface;
  * A body of work toward a company goal; holds tasks.
  */
 #[ORM\Entity(repositoryClass: ProjectRepository::class)]
+#[UniqueEntity('key', message: 'This project key is already in use.')]
 class Project
 {
     #[ORM\Id]
@@ -24,6 +26,17 @@ class Project
     #[ORM\ManyToOne]
     #[ORM\JoinColumn(nullable: false)]
     private Company $company;
+
+    /** Short unique prefix of the task numbers, e.g. `PROJ` makes PROJ-7. */
+    #[ORM\Column(name: 'project_key', length: 10, unique: true)]
+    #[Assert\NotBlank]
+    #[Assert\Length(max: 10)]
+    #[Assert\Regex('/^[A-Z0-9]+$/', message: 'Use capital letters and digits only.')]
+    private string $key = '';
+
+    /** The highest task number handed out in this project so far. */
+    #[ORM\Column(options: ['default' => 0])]
+    private int $taskCounter = 0;
 
     #[ORM\Column(length: 160)]
     #[Assert\NotBlank]
@@ -60,6 +73,24 @@ class Project
     public function getCompany(): Company
     {
         return $this->company;
+    }
+
+    public function getKey(): string
+    {
+        return $this->key;
+    }
+
+    public function setKey(?string $key): static
+    {
+        $this->key = strtoupper(trim((string) $key));
+
+        return $this;
+    }
+
+    /** Hands out the next task number of this project (highest so far + 1). */
+    public function nextTaskNumber(): int
+    {
+        return ++$this->taskCounter;
     }
 
     public function getName(): string

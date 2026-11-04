@@ -7,7 +7,7 @@ use Symfony\AI\Agent\Toolbox\Attribute\AsTool;
 
 #[AsTool('my_tasks', 'List the open tasks assigned to you.', method: 'myTasks')]
 #[AsTool('list_projects', 'List the projects with their number of open tasks.', method: 'listProjects')]
-#[AsTool('create_project', 'Create a project.', method: 'createProject')]
+#[AsTool('create_project', 'Create a project. Its key (1-10 capital letters/digits, unique, e.g. PROJ) prefixes the task numbers (PROJ-7); omit it to have one derived from the name.', method: 'createProject')]
 #[AsTool('list_tasks', 'List tasks, optionally filtered by project, status (new, backlog, todo, in_progress, done, cancelled) and/or assignee.', method: 'listTasks')]
 #[AsTool('get_task', 'Read one task including its description. Its conversation is available with get_task_conversation.', method: 'getTask')]
 #[AsTool('get_task_conversation', 'Read the conversation held on a task: the briefing, the replies of the assignee and, for a human, their remarks (earlier assignees included). Use it to get information from a task yours depends on. Returns the latest messages, oldest first.', method: 'getTaskConversation')]
@@ -36,10 +36,11 @@ final class ProjectTools
     /**
      * @param string      $name        project name
      * @param string|null $description what the project is about
+     * @param string|null $key         unique project key of capital letters and digits
      */
-    public function createProject(string $name, ?string $description = null): string
+    public function createProject(string $name, ?string $description = null, ?string $key = null): string
     {
-        return ToolErrors::run(fn () => $this->board->createProject($name, $description));
+        return ToolErrors::run(fn () => $this->board->createProject($name, $description, $key));
     }
 
     /**

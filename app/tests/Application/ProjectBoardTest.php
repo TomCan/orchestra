@@ -62,6 +62,23 @@ final class ProjectBoardTest extends KernelTestCase
         self::assertSame(0, json_decode($this->board->listProjects(), true)[0]['openTasks']);
     }
 
+    public function testProjectKeysAndTaskNumbers(): void
+    {
+        $launch = json_decode($this->board->createProject('Launch'), true);
+        self::assertSame('LAUN', $launch['key'], 'derived from the name when omitted');
+        $other = json_decode($this->board->createProject('Big Marketing Push', key: 'bmp'), true);
+        self::assertSame('BMP', $other['key']);
+        self::assertSame('LAUN2', json_decode($this->board->createProject('Launch'), true)['key'], 'derived keys stay unique');
+
+        $a = json_decode($this->board->createTask($launch['id'], 'A'), true);
+        $b = json_decode($this->board->createTask($other['id'], 'B'), true);
+        $c = json_decode($this->board->createTask($launch['id'], 'C'), true);
+        self::assertSame(['LAUN-1', 'BMP-1', 'LAUN-2'], [$a['key'], $b['key'], $c['key']], 'numbers count per project');
+
+        $this->expectException(\InvalidArgumentException::class);
+        $this->board->createProject('Third', key: 'BMP');
+    }
+
     public function testToolsKnowTheCaller(): void
     {
         $current = static::getContainer()->get(CurrentAgent::class);

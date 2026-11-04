@@ -16,6 +16,7 @@ final class ProjectType extends AbstractType
     {
         $builder
             ->add('name', TextType::class)
+            ->add('key', TextType::class, ['attr' => ['maxlength' => 10, 'style' => 'text-transform: uppercase'], 'help' => 'Short and unique, capital letters and digits only. Prefixes the task numbers: key PROJ gives PROJ-1, PROJ-2, …'])
             ->add('description', TextareaType::class, ['required' => false, 'attr' => ['rows' => 5], 'help' => 'What is this project for, and when is it done?'])
             ->add('permissions', TextareaType::class, [
                 'required' => false,

@@ -14,6 +14,8 @@ use Symfony\Component\Validator\Context\ExecutionContextInterface;
  * Working on it happens in the task's conversation with the assignee.
  */
 #[ORM\Entity(repositoryClass: TaskRepository::class)]
+#[ORM\HasLifecycleCallbacks]
+#[ORM\UniqueConstraint(name: 'task_project_number', columns: ['project_id', 'number'])]
 class Task
 {
     #[ORM\Id]
@@ -24,6 +26,10 @@ class Task
     #[ORM\ManyToOne(inversedBy: 'tasks')]
     #[ORM\JoinColumn(nullable: false, onDelete: 'CASCADE')]
     private Project $project;
+
+    /** Sequence number within the project; with the project key it forms the task key, e.g. PROJ-7. */
+    #[ORM\Column]
+    private ?int $number = null;
 
     #[ORM\Column(length: 160)]
     #[Assert\NotBlank]
@@ -83,6 +89,24 @@ class Task
     public function getId(): ?int
     {
         return $this->id;
+    }
+
+    /** Null until the task is persisted: the number is handed out then, so an abandoned new Task does not use one up. */
+    public function getNumber(): ?int
+    {
+        return $this->number;
+    }
+
+    #[ORM\PrePersist]
+    public function assignNumber(): void
+    {
+        $this->number ??= $this->project->nextTaskNumber();
+    }
+
+    /** The human-facing identifier, e.g. PROJ-7. */
+    public function getKey(): string
+    {
+        return $this->project->getKey().'-'.($this->number ?? '?');
     }
 
     public function getProject(): Project

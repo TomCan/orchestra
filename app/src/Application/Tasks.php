@@ -22,12 +22,20 @@ final class Tasks
         private readonly EntityManagerInterface $em,
         private readonly Conversations $conversations,
         private readonly ProjectStorage $storage,
+        private readonly ProjectKeys $keys,
     ) {
     }
 
-    public function createProject(Company $company, string $name, ?string $description = null): Project
+    public function createProject(Company $company, string $name, ?string $description = null, ?string $key = null): Project
     {
-        $project = (new Project($company))->setName($name)->setDescription($description);
+        $key = null === $key || '' === trim($key) ? $this->keys->generate($name) : strtoupper(trim($key));
+        if (!preg_match('/^[A-Z0-9]{1,10}$/', $key)) {
+            throw new \InvalidArgumentException('A project key is 1 to 10 capital letters or digits.');
+        }
+        if (null !== $this->em->getRepository(Project::class)->findOneBy(['key' => $key])) {
+            throw new \InvalidArgumentException(sprintf('The project key %s is already taken.', $key));
+        }
+        $project = (new Project($company))->setKey($key)->setName($name)->setDescription($description);
         $this->em->persist($project);
         $this->em->flush();
 
@@ -63,10 +71,10 @@ final class Tasks
     public function addBlocker(Task $task, Task $blocker): void
     {
         if (TaskStatus::Done === $blocker->getStatus() || TaskStatus::Cancelled === $blocker->getStatus()) {
-            throw new \InvalidArgumentException(sprintf('Task %d is already %s, so there is nothing to wait for.', $blocker->getId(), $blocker->getStatus()->label()));
+            throw new \InvalidArgumentException(sprintf('Task %s is already %s, so there is nothing to wait for.', $blocker->getKey(), $blocker->getStatus()->label()));
         }
         if ($blocker === $task || $blocker->dependsOn($task)) {
-            throw new \InvalidArgumentException(sprintf('Task %d cannot be blocked by task %d: that would make a loop.', $task->getId(), $blocker->getId()));
+            throw new \InvalidArgumentException(sprintf('Task %s cannot be blocked by task %s: that would make a loop.', $task->getKey(), $blocker->getKey()));
         }
         $task->addBlockedBy($blocker)->touch();
         $this->em->flush();
@@ -136,7 +144,7 @@ final class Tasks
 
     private function unblockedMessage(Task $finished): string
     {
-        $message = sprintf('The task "%s" (id %d) that was blocking this task is done.', $finished->getTitle(), $finished->getId());
+        $message = sprintf('The task %s "%s" (id %d) that was blocking this task is done.', $finished->getKey(), $finished->getTitle(), $finished->getId());
         if ($artifacts = $this->storage->list($finished)) {
             $message .= sprintf("\n\nIts artifacts (read them with read_task_artifact, task id %d): %s", $finished->getId(), implode(', ', array_map(static fn (StoredFile $f) => $f->path, $artifacts)));
         }
@@ -166,7 +174,7 @@ final class Tasks
     private function briefing(Task $task): string
     {
         $project = $task->getProject();
-        $text = sprintf("Task: %s (id %d)\nProject: %s (id %d)\nThe project's files (guidelines, procedures, earlier results) are available with list_project_files.\nSave the end product of this task as artifacts with write_task_artifact; the artifacts of other tasks can be read with list_task_artifacts and read_task_artifact.", $task->getTitle(), $task->getId(), $project->getName(), $project->getId())
+        $text = sprintf("Task: %s %s (id %d)\nProject: %s, key %s (id %d)\nThe project's files (guidelines, procedures, earlier results) are available with list_project_files.\nSave the end product of this task as artifacts with write_task_artifact; the artifacts of other tasks can be read with list_task_artifacts and read_task_artifact.", $task->getKey(), $task->getTitle(), $task->getId(), $project->getName(), $project->getKey(), $project->getId())
             .sprintf("\nWhen the work is finished, close this task yourself with set_task_status (id %d, status done); other tasks may be waiting for it.", $task->getId());
         $description = trim((string) $task->getDescription());
         $text = '' === $description ? $text : $text."\n\n".$description;

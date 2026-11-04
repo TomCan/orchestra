@@ -37,7 +37,7 @@ final class InboxTest extends WebTestCase
         $company = (new Company())->setName('Acme');
         $this->boss = (new Agent($company))->setName('Rhea')->setTitle('Release owner')->setResponsibilities('Releases')->setAdapter('symfony_ai');
         $this->tom = (new Agent($company))->setName('Tom')->setTitle('Owner')->setResponsibilities('Posts on LinkedIn')->setAdapter('human');
-        $this->project = (new Project($company))->setName('Launch');
+        $this->project = (new Project($company))->setKey('LAUNCH')->setName('Launch');
         array_map($this->em->persist(...), [$company, $this->boss, $this->tom, $this->project]);
         $this->em->flush();
     }
