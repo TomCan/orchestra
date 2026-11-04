@@ -5,6 +5,10 @@ namespace App\Tests\Runner;
 use App\Ai\Tool\ToolErrors;
 use App\Entity\Agent;
 use App\Entity\Company;
+use App\Entity\Connection;
+use App\Inference\EnvResolver;
+use App\Inference\PlatformFactory;
+use App\Repository\ConnectionRepository;
 use App\Runner\RunContext;
 use App\Runner\RunStatus;
 use App\Repository\AgentRepository;
@@ -16,6 +20,8 @@ use Symfony\AI\Platform\Result\ToolCall;
 use Symfony\AI\Platform\Result\ToolCallResult;
 use Symfony\AI\Platform\Test\MockPlatformFactory;
 use Symfony\Component\DependencyInjection\ServiceLocator;
+use Symfony\Component\HttpClient\MockHttpClient;
+use Symfony\Component\HttpClient\Response\MockResponse;
 use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorage;
 
 final class SymfonyAiRunnerTest extends TestCase
@@ -32,7 +38,7 @@ final class SymfonyAiRunnerTest extends TestCase
                 return '{"name":"Acme"}';
             }
         };
-        $runner = new SymfonyAiRunner(new ServiceLocator(['mock' => static fn () => $platform]), [$tool], $this->currentAgent());
+        $runner = new SymfonyAiRunner(new ServiceLocator(['mock' => static fn () => $platform]), [$tool], $this->currentAgent(), $this->createStub(ConnectionRepository::class), $this->factory());
         $agent = (new Agent(new Company()))->setAdapter('symfony_ai')->setAdapterConfig(['platform' => 'mock', 'model' => 'any']);
         $events = [];
 
@@ -48,7 +54,7 @@ final class SymfonyAiRunnerTest extends TestCase
 
     public function testReportsMissingPlatformAsFailedRun(): void
     {
-        $runner = new SymfonyAiRunner(new ServiceLocator([]), [], $this->currentAgent());
+        $runner = new SymfonyAiRunner(new ServiceLocator([]), [], $this->currentAgent(), $this->createStub(ConnectionRepository::class), $this->factory());
         $agent = (new Agent(new Company()))->setAdapter('symfony_ai')->setAdapterConfig(['platform' => 'nope', 'model' => 'x']);
 
         $result = $runner->run(new RunContext($agent, '', 'Go'));
@@ -77,7 +83,7 @@ final class SymfonyAiRunnerTest extends TestCase
                 return 'ok';
             }
         };
-        $runner = new SymfonyAiRunner(new ServiceLocator(['mock' => static fn () => $platform]), [$tool], $current);
+        $runner = new SymfonyAiRunner(new ServiceLocator(['mock' => static fn () => $platform]), [$tool], $current, $this->createStub(ConnectionRepository::class), $this->factory());
         $agent = (new Agent(new Company()))->setName('Writer')->setAdapter('symfony_ai')->setAdapterConfig(['platform' => 'mock', 'model' => 'any']);
 
         $result = $runner->run(new RunContext($agent, '', 'Go'));
@@ -105,7 +111,7 @@ final class SymfonyAiRunnerTest extends TestCase
                 return ToolErrors::run(static fn () => throw new \InvalidArgumentException('There is no task 999.'));
             }
         };
-        $runner = new SymfonyAiRunner(new ServiceLocator(['mock' => static fn () => $platform]), [$tool], $this->currentAgent());
+        $runner = new SymfonyAiRunner(new ServiceLocator(['mock' => static fn () => $platform]), [$tool], $this->currentAgent(), $this->createStub(ConnectionRepository::class), $this->factory());
         $agent = (new Agent(new Company()))->setAdapter('symfony_ai')->setAdapterConfig(['platform' => 'mock', 'model' => 'any']);
 
         $result = $runner->run(new RunContext($agent, '', 'Go'));
@@ -113,6 +119,48 @@ final class SymfonyAiRunnerTest extends TestCase
         self::assertSame(RunStatus::Succeeded, $result->status, (string) $result->error);
         self::assertSame('Corrected.', $result->output);
         self::assertStringContainsString('There is no task 999.', $seenByModel);
+    }
+
+    public function testRunsOnAConnectionWithItsResolvedCredentials(): void
+    {
+        $_SERVER['TEST_HF_KEY'] = 'hf_secret';
+        $requests = [];
+        $http = new MockHttpClient(static function (string $method, string $url, array $options) use (&$requests) {
+            $requests[] = [$url, $options['normalized_headers']['authorization'][0] ?? null, $options['normalized_headers']['x-project'][0] ?? null];
+
+            return new MockResponse(json_encode(['choices' => [['index' => 0, 'finish_reason' => 'stop', 'message' => ['role' => 'assistant', 'content' => 'Hello from HF']]], 'usage' => ['prompt_tokens' => 3, 'completion_tokens' => 4, 'total_tokens' => 7]]), ['response_headers' => ['content-type' => 'application/json']]);
+        });
+        $connection = (new Connection(new Company()))->setName('HF')->setBaseUrl('https://router.huggingface.co/v1')
+            ->setApiKey('${TEST_HF_KEY}')->setHeaders('X-Project: video');
+        $repository = $this->createStub(ConnectionRepository::class);
+        $repository->method('find')->willReturn($connection);
+        $runner = new SymfonyAiRunner(new ServiceLocator([]), [], $this->currentAgent(), $repository, new PlatformFactory(new EnvResolver(), $http));
+        $agent = (new Agent(new Company()))->setAdapter('symfony_ai')->setAdapterConfig(['connection' => '7', 'model' => 'org/model']);
+
+        $result = $runner->run(new RunContext($agent, '', 'Hi'));
+
+        self::assertSame(RunStatus::Succeeded, $result->status, (string) $result->error);
+        self::assertSame('Hello from HF', $result->output);
+        self::assertSame(['https://router.huggingface.co/v1/chat/completions', 'Authorization: Bearer hf_secret', 'X-Project: video'], $requests[0]);
+    }
+
+    public function testUndefinedVariableFailsTheRunWithAClearMessage(): void
+    {
+        $connection = (new Connection(new Company()))->setName('X')->setBaseUrl('https://x.test/v1')->setApiKey('${NOPE_NOT_SET}');
+        $repository = $this->createStub(ConnectionRepository::class);
+        $repository->method('find')->willReturn($connection);
+        $runner = new SymfonyAiRunner(new ServiceLocator([]), [], $this->currentAgent(), $repository, $this->factory());
+        $agent = (new Agent(new Company()))->setAdapter('symfony_ai')->setAdapterConfig(['connection' => '1', 'model' => 'm']);
+
+        $result = $runner->run(new RunContext($agent, '', 'Hi'));
+
+        self::assertSame(RunStatus::Failed, $result->status);
+        self::assertStringContainsString('${NOPE_NOT_SET}', (string) $result->error);
+    }
+
+    private function factory(): PlatformFactory
+    {
+        return new PlatformFactory(new EnvResolver(), new MockHttpClient());
     }
 
     private function currentAgent(): CurrentAgent

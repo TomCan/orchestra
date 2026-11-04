@@ -3,6 +3,8 @@
 namespace App\Runner;
 
 use App\Entity\MessageRole;
+use App\Inference\PlatformFactory;
+use App\Repository\ConnectionRepository;
 use App\Security\CurrentAgent;
 use Symfony\AI\Agent\Agent;
 use Symfony\AI\Agent\Execution\Update\Progress;
@@ -18,7 +20,9 @@ use Symfony\Component\DependencyInjection\Attribute\AutowireLocator;
 use Symfony\Component\DependencyInjection\ServiceLocator;
 
 /**
- * In-process Symfony AI agent on any configured platform.
+ * In-process Symfony AI agent on an OpenAI-compatible inference service, reached through a Connection.
+ *
+ * Agents saved with a `platform` setting (a bundle-configured ai.platform service) keep working.
  */
 final class SymfonyAiRunner implements AgentRunner
 {
@@ -32,6 +36,8 @@ final class SymfonyAiRunner implements AgentRunner
         #[AutowireIterator('ai.tool')]
         private readonly iterable $tools,
         private readonly CurrentAgent $currentAgent,
+        private readonly ConnectionRepository $connections,
+        private readonly PlatformFactory $platformFactory,
     ) {
     }
 
@@ -47,12 +53,14 @@ final class SymfonyAiRunner implements AgentRunner
 
     public function configFields(): array
     {
-        $platforms = array_keys($this->platforms->getProvidedServices());
-        sort($platforms);
+        $choices = [];
+        foreach ($this->connections->findBy([], ['name' => 'ASC']) as $connection) {
+            $choices[$connection->getName()] = (string) $connection->getId();
+        }
 
         return [
-            new ConfigField('platform', 'Platform', 'choice', required: true, choices: array_combine($platforms, $platforms), help: 'Configured in config/packages/ai*.yaml'),
-            new ConfigField('model', 'Model', required: true, help: 'Model name as the platform knows it'),
+            new ConfigField('connection', 'Connection', 'choice', required: true, choices: $choices, help: 'Endpoint and credentials, managed under Connections'),
+            new ConfigField('model', 'Model', required: true, help: 'Model name as the service knows it, e.g. meta-llama/Llama-3.3-70B-Instruct'),
             new ConfigField('maxToolCalls', 'Max tool calls per run', 'integer', default: 50),
         ];
     }
@@ -63,11 +71,8 @@ final class SymfonyAiRunner implements AgentRunner
         $config = $context->agent->getAdapterConfig();
 
         try {
-            $platformName = $config['platform'] ?? throw new \RuntimeException('No platform configured for this agent.');
             $model = $config['model'] ?? throw new \RuntimeException('No model configured for this agent.');
-            $platform = $this->platforms->has($platformName)
-                ? $this->platforms->get($platformName)
-                : throw new \RuntimeException(sprintf('Unknown platform "%s".', $platformName));
+            $platform = $this->platform($config);
 
             $agent = new Agent(
                 $platform,
@@ -98,6 +103,23 @@ final class SymfonyAiRunner implements AgentRunner
         } catch (\Throwable $e) {
             return new RunResult(RunStatus::Failed, error: $e->getMessage(), durationMs: $this->elapsed($started));
         }
+    }
+
+    /** @param array<string, mixed> $config */
+    private function platform(array $config): PlatformInterface
+    {
+        if (isset($config['connection'])) {
+            $connection = $this->connections->find((int) $config['connection'])
+                ?? throw new \RuntimeException(sprintf('Connection %s no longer exists; pick another one for this agent.', $config['connection']));
+
+            return $this->platformFactory->create($connection);
+        }
+
+        $name = $config['platform'] ?? throw new \RuntimeException('No connection configured for this agent.');
+
+        return $this->platforms->has($name)
+            ? $this->platforms->get($name)
+            : throw new \RuntimeException(sprintf('Unknown platform "%s".', $name));
     }
 
     /** The platform is stateless, so every turn replays the conversation. */

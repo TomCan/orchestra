@@ -1,0 +1,95 @@
+<?php
+
+namespace App\Tests\Controller;
+
+use App\Entity\Agent;
+use App\Entity\Company;
+use App\Entity\Connection;
+use App\Inference\EnvResolver;
+use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\Tools\SchemaTool;
+use PHPUnit\Framework\TestCase;
+use Symfony\Bundle\FrameworkBundle\KernelBrowser;
+use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+
+final class ConnectionTest extends WebTestCase
+{
+    private KernelBrowser $client;
+    private EntityManagerInterface $em;
+
+    protected function setUp(): void
+    {
+        $this->client = static::createClient();
+        $this->client->disableReboot();
+        $this->em = static::getContainer()->get(EntityManagerInterface::class);
+        $tool = new SchemaTool($this->em);
+        $metadata = $this->em->getMetadataFactory()->getAllMetadata();
+        $tool->dropSchema($metadata);
+        $tool->createSchema($metadata);
+        $this->em->persist((new Company())->setName('Acme'));
+        $this->em->flush();
+    }
+
+    public function testHuggingFacePresetPrefillsEndpointAndKeyVariable(): void
+    {
+        $crawler = $this->client->request('GET', '/connections/new?preset=huggingface');
+
+        self::assertResponseIsSuccessful();
+        self::assertSame('https://router.huggingface.co/v1', $crawler->filter('#connection_baseUrl')->attr('value'));
+        self::assertSame('${HUGGINGFACE_API_KEY}', $crawler->filter('#connection_apiKey')->attr('value'));
+
+        $this->client->submitForm('Save');
+        $connection = $this->em->getRepository(Connection::class)->findOneBy([]);
+        self::assertSame('huggingface', $connection->getPreset());
+        self::assertSame('Hugging Face', $connection->getName());
+    }
+
+    public function testRejectsMalformedHeaderLines(): void
+    {
+        $this->client->request('GET', '/connections/new');
+        $this->client->submitForm('Save', ['connection[name]' => 'X', 'connection[baseUrl]' => 'https://x.test/v1', 'connection[headers]' => 'nonsense']);
+
+        self::assertResponseStatusCodeSame(422);
+        self::assertNull($this->em->getRepository(Connection::class)->findOneBy([]));
+    }
+
+    public function testAgentFormOffersConnectionsAndDeleteIsBlockedWhileInUse(): void
+    {
+        $company = $this->em->getRepository(Company::class)->findOneBy([]);
+        $connection = (new Connection($company))->setName('HF A')->setBaseUrl('https://router.huggingface.co/v1');
+        $this->em->persist($connection);
+        $this->em->flush();
+
+        $crawler = $this->client->request('GET', '/agents/new/symfony_ai');
+        self::assertSame('HF A', trim($crawler->filter('#agent_adapterConfig_connection option[value="'.$connection->getId().'"]')->text()));
+        $this->client->submitForm('Save', [
+            'agent[name]' => 'Dev', 'agent[title]' => 'Dev', 'agent[responsibilities]' => 'Code',
+            'agent[adapterConfig][connection]' => (string) $connection->getId(), 'agent[adapterConfig][model]' => 'org/model',
+        ]);
+        $agent = $this->em->getRepository(Agent::class)->findOneBy(['name' => 'Dev']);
+        self::assertSame((string) $connection->getId(), $agent->getAdapterConfig()['connection']);
+
+        $this->client->request('GET', '/connections');
+        $this->client->submitForm('Delete');
+        self::assertNotNull($this->em->getRepository(Connection::class)->find($connection->getId()), 'still used by Dev');
+    }
+}
+
+final class EnvResolverTest extends TestCase
+{
+    public function testExplicitVariablesBeatTheEnvironment(): void
+    {
+        $_SERVER['ORCH_T_KEY'] = 'from-env';
+        $resolver = new EnvResolver();
+
+        self::assertSame('k=from-env', $resolver->resolve('k=${ORCH_T_KEY}'));
+        self::assertSame('k=project', $resolver->resolve('k=${ORCH_T_KEY}', ['ORCH_T_KEY' => 'project']));
+        self::assertSame('plain $text {x}', $resolver->resolve('plain $text {x}'));
+    }
+
+    public function testUndefinedVariableThrows(): void
+    {
+        $this->expectExceptionMessage('${ORCH_T_MISSING}');
+        (new EnvResolver())->resolve('${ORCH_T_MISSING}');
+    }
+}

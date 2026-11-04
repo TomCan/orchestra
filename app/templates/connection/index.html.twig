@@ -1,0 +1,30 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Connections · Orchestra{% endblock %}
+
+{% block body %}
+    <h1>Connections</h1>
+    <p class="muted">Endpoint and credentials of the inference services that agents on the Symfony AI harness run on. Several agents can share one connection, and one service can have several (e.g. a separate API key per project for cost separation).</p>
+    <p><a class="btn" href="{{ path('connection_new') }}">New connection</a></p>
+    {% if connections is empty %}
+        <p class="muted">No connections yet.</p>
+    {% else %}
+        <table>
+            <tr><th>Name</th><th>Endpoint</th><th>API key</th><th>Used by</th><th></th></tr>
+            {% for connection in connections %}
+                <tr>
+                    <td><a href="{{ path('connection_edit', {id: connection.id}) }}">{{ connection.name }}</a></td>
+                    <td><code>{{ connection.baseUrl }}</code></td>
+                    <td>{% if connection.apiKey is null %}<span class="muted">none</span>{% elseif connection.apiKey starts with '${' %}<code>{{ connection.apiKey }}</code>{% else %}<span class="muted">stored</span>{% endif %}</td>
+                    <td>{% for agent in usage[connection.id] %}{{ agent.name }}{% if not loop.last %}, {% endif %}{% else %}<span class="muted">—</span>{% endfor %}</td>
+                    <td>
+                        <form method="post" action="{{ path('connection_delete', {id: connection.id}) }}" style="display:inline" onsubmit="return confirm('Delete this connection?')">
+                            <input type="hidden" name="form[_token]" value="{{ csrf_token('form') }}">
+                            <button type="submit" name="form[delete]" value="">Delete</button>
+                        </form>
+                    </td>
+                </tr>
+            {% endfor %}
+        </table>
+    {% endif %}
+{% endblock %}

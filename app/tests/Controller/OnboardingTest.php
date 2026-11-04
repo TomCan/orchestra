@@ -4,6 +4,7 @@ namespace App\Tests\Controller;
 
 use App\Entity\Agent;
 use App\Entity\Company;
+use App\Entity\Connection;
 use App\Entity\Project;
 use App\Entity\Task;
 use Doctrine\ORM\EntityManagerInterface;
@@ -58,13 +59,17 @@ final class OnboardingTest extends WebTestCase
         self::assertSame(['model' => 'sonnet', 'permissionProfile' => 'manager', 'permissionMode' => 'dontAsk'], $consultant->getAdapterConfig());
 
         // 3. manual native agent reporting to the consultant
+        $company = $this->em->getRepository(Company::class)->findOneBy([]);
+        $connection = (new Connection($company))->setName('Local Ollama')->setBaseUrl('http://localhost:11434/v1');
+        $this->em->persist($connection);
+        $this->em->flush();
         $this->client->request('GET', '/agents/new/symfony_ai');
         $this->client->submitForm('Save', [
             'agent[name]' => 'Writer',
             'agent[title]' => 'Copywriter',
             'agent[responsibilities]' => 'Writes copy',
             'agent[reportsTo]' => $consultant->getId(),
-            'agent[adapterConfig][platform]' => 'generic.default',
+            'agent[adapterConfig][connection]' => (string) $connection->getId(),
             'agent[adapterConfig][model]' => 'llama3.1',
         ]);
         self::assertResponseRedirects('/agents');
@@ -78,6 +83,10 @@ final class OnboardingTest extends WebTestCase
         $this->client->request('GET', '/company');
         $this->client->submitForm('Save', ['company[name]' => 'Acme']);
 
+        $company = $this->em->getRepository(Company::class)->findOneBy([]);
+        $connection = (new Connection($company))->setName('Local Ollama')->setBaseUrl('http://localhost:11434/v1');
+        $this->em->persist($connection);
+        $this->em->flush();
         $this->client->request('GET', '/agents/new/symfony_ai');
         $this->client->submitForm('Save', ['agent[name]' => 'X', 'agent[title]' => 'X', 'agent[responsibilities]' => 'X']);
         self::assertResponseStatusCodeSame(422);
