@@ -226,4 +226,26 @@ final class ConversationTest extends WebTestCase
     {
         return static::getContainer()->get('messenger.transport.runs');
     }
+
+    public function testShowsProgressAndLetsTheOwnerStopWaitingOnAStalledRun(): void
+    {
+        $conversation = static::getContainer()->get(Conversations::class)->start($this->agent, 'Start');
+        $conversation->beginRun()->logActivity('tool_call', 'create_task: Write docs');
+        $this->em->flush();
+
+        $this->client->request('GET', '/conversations/'.$conversation->getId());
+        self::assertSelectorTextContains('.run-activity', 'create_task: Write docs');
+        self::assertSelectorNotExists('.run-stalled');
+
+        (new \ReflectionProperty($conversation, 'heartbeatAt'))->setValue($conversation, new \DateTimeImmutable('-5 minutes'));
+        $this->em->flush();
+        $crawler = $this->client->request('GET', '/conversations/'.$conversation->getId());
+        self::assertSelectorExists('.run-stalled');
+
+        $this->client->submit($crawler->selectButton('Stop waiting')->form());
+        $this->em->clear();
+        $conversation = $this->em->find(Conversation::class, $conversation->getId());
+        self::assertSame(ConversationStatus::Idle, $conversation->getStatus());
+        self::assertSame(MessageRole::Notice, $conversation->getMessages()->last()->getRole());
+    }
 }

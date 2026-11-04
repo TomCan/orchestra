@@ -8,6 +8,7 @@ use App\Entity\Project;
 use App\Runner\ClaudeCodeRunner;
 use App\Runner\PermissionPolicy;
 use App\Runner\RunContext;
+use App\Runner\RunStatus;
 use App\Security\RunTokenManager;
 use PHPUnit\Framework\TestCase;
 
@@ -72,5 +73,48 @@ final class ClaudeCodeRunnerTest extends TestCase
         self::assertNull(PermissionPolicy::validateOverrides('{"allow":["Bash(composer:*)","mcp__orchestra","Read"]}'));
         self::assertStringContainsString('Unknown key', PermissionPolicy::validateOverrides('{"allowed":[]}'));
         self::assertStringContainsString('list of non-empty strings', PermissionPolicy::validateOverrides('{"allow":"Read"}'));
+    }
+
+    public function testStreamsProgressAndReadsTheFinalResult(): void
+    {
+        $bin = sys_get_temp_dir().'/fake-claude-'.uniqid();
+        mkdir($bin);
+        file_put_contents($bin.'/claude', <<<'SH'
+            #!/bin/sh
+            cat >/dev/null
+            echo '{"type":"system","subtype":"init","session_id":"s-1"}'
+            echo '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"mcp__orchestra__create_task","input":{"title":"Write docs"}}]}}'
+            echo '{"type":"assistant","message":{"content":[{"type":"text","text":"All done."}]}}'
+            printf '%s' '{"total_cost_usd":0.5,"type":"result","is_error":false,"result":"All done.","session_id":"s-1","duration_ms":1200,"usage":{"input_tokens":3,"output_tokens":4}}'
+            SH);
+        chmod($bin.'/claude', 0o755);
+        $path = getenv('PATH');
+        putenv('PATH='.$bin.':'.$path);
+
+        try {
+            $agent = (new Agent(new Company()))->setAdapter('claude_code');
+            (new \ReflectionProperty($agent, 'id'))->setValue($agent, 7);
+            $runner = new ClaudeCodeRunner(new RunTokenManager('secret'), 'http://localhost:9000', sys_get_temp_dir(), new PermissionPolicy(\dirname(__DIR__, 2).'/config/permissions'));
+
+            $events = [];
+            $result = $runner->run(new RunContext($agent, 'sys', 'Do it', static function (string $type, string $message) use (&$events): void {
+                $events[] = [$type, $message];
+            }));
+        } finally {
+            putenv('PATH='.$path);
+            unlink($bin.'/claude');
+            rmdir($bin);
+        }
+
+        self::assertSame([
+            ['started', 'Claude Code started'],
+            ['session', 'Session ready'],
+            ['tool_call', 'create_task: Write docs'],
+            ['message', 'All done.'],
+        ], $events);
+        self::assertSame(RunStatus::Succeeded, $result->status, (string) $result->error);
+        self::assertSame('All done.', $result->output);
+        self::assertSame('s-1', $result->sessionId);
+        self::assertSame(0.5, $result->costUsd);
     }
 }

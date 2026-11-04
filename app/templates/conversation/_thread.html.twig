@@ -72,7 +72,31 @@
 {% endfor %}
 
 {% if conversation.status.value == 'working' %}
-    <p class="muted">{{ conversation.agent.name }} is working on it&hellip; (needs <code>bin/console messenger:consume runs</code> if nothing happens)</p>
+    {% set beat = conversation.heartbeatAt %}
+    <div class="card run-progress{% if conversation.stalled %} run-stalled{% endif %}">
+        <strong>{{ conversation.agent.name }} is working&hellip;</strong>
+        <span class="muted">
+            {% if conversation.runStartedAt %}running for {{ run_age(conversation.runStartedAt) }}{% else %}waiting in the queue{% endif %}
+            {% if beat %}· last sign of life {{ run_age(beat) }} ago{% endif %}
+        </span>
+        {% if conversation.stalled %}
+            <p>
+                {% if conversation.runStartedAt %}No sign of life from the worker for over a minute, it has probably crashed or been stopped.
+                {% else %}Nobody has picked this up yet. Is <code>bin/console messenger:consume runs</code> running?{% endif %}
+            </p>
+            <form method="post" action="{{ path('conversation_stop', {id: conversation.id}) }}">
+                <input type="hidden" name="_token" value="{{ csrf_token('conversation-stop-' ~ conversation.id) }}">
+                <button type="submit" class="secondary">Stop waiting</button>
+            </form>
+        {% endif %}
+        {% if conversation.activity %}
+            <ul class="run-activity">
+                {% for entry in conversation.activity %}
+                    <li class="activity-{{ entry.type }}"><span class="muted">{{ entry.at|date('H:i:s') }}</span> {{ entry.text }}</li>
+                {% endfor %}
+            </ul>
+        {% endif %}
+    </div>
 {% elseif form and not open_id %}
     {{ form_start(form) }}
         {{ form_widget(form.message) }}

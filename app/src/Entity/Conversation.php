@@ -13,6 +13,9 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\Entity(repositoryClass: ConversationRepository::class)]
 class Conversation
 {
+    private const ACTIVITY_LIMIT = 12;
+    public const STALL_SECONDS = 60;
+
     #[ORM\Id]
     #[ORM\GeneratedValue]
     #[ORM\Column]
@@ -36,6 +39,22 @@ class Conversation
     /** Harness-side session (Claude Code), so follow-up turns resume instead of replaying history. */
     #[ORM\Column(length: 120, nullable: true)]
     private ?string $sessionId = null;
+
+    /** When the current run began; null while idle. */
+    #[ORM\Column(nullable: true)]
+    private ?\DateTimeImmutable $runStartedAt = null;
+
+    /** Last sign of life from the worker running the agent; stops advancing when the worker dies. */
+    #[ORM\Column(nullable: true)]
+    private ?\DateTimeImmutable $heartbeatAt = null;
+
+    /**
+     * What the agent has been doing during the current run (newest last), for display while it works.
+     *
+     * @var list<array{at: string, type: string, text: string}>
+     */
+    #[ORM\Column(type: 'json')]
+    private array $activity = [];
 
     /** @var Collection<int, ConversationMessage> */
     #[ORM\OneToMany(mappedBy: 'conversation', targetEntity: ConversationMessage::class, cascade: ['persist'], orphanRemoval: true)]
@@ -85,6 +104,68 @@ class Conversation
         $this->status = $status;
 
         return $this;
+    }
+
+    public function beginRun(): static
+    {
+        $this->runStartedAt = $this->heartbeatAt = new \DateTimeImmutable();
+        $this->activity = [];
+
+        return $this;
+    }
+
+    public function endRun(): static
+    {
+        $this->runStartedAt = $this->heartbeatAt = null;
+        $this->activity = [];
+
+        return $this;
+    }
+
+    public function heartbeat(): static
+    {
+        $this->heartbeatAt = new \DateTimeImmutable();
+
+        return $this;
+    }
+
+    public function logActivity(string $type, string $text): static
+    {
+        $this->heartbeat();
+        $this->activity[] = ['at' => $this->heartbeatAt->format('c'), 'type' => $type, 'text' => mb_strimwidth($text, 0, 200, '…')];
+        $this->activity = \array_slice($this->activity, -self::ACTIVITY_LIMIT);
+
+        return $this;
+    }
+
+    public function getRunStartedAt(): ?\DateTimeImmutable
+    {
+        return $this->runStartedAt;
+    }
+
+    public function getHeartbeatAt(): ?\DateTimeImmutable
+    {
+        return $this->heartbeatAt;
+    }
+
+    /**
+     * @return list<array{at: string, type: string, text: string}>
+     */
+    public function getActivity(): array
+    {
+        return $this->activity;
+    }
+
+    /** True when a run is marked as working but its worker has shown no sign of life for a while. */
+    public function isStalled(?\DateTimeImmutable $now = null): bool
+    {
+        if (ConversationStatus::Working !== $this->status) {
+            return false;
+        }
+        $last = $this->heartbeatAt ?? $this->runStartedAt;
+
+        // Never picked up (no worker consuming the queue) or the worker died mid-run.
+        return null === $last ? false : ($now ?? new \DateTimeImmutable())->getTimestamp() - $last->getTimestamp() > self::STALL_SECONDS;
     }
 
     public function getSessionId(): ?string

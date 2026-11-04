@@ -4,6 +4,7 @@ namespace App\Application;
 
 use App\Entity\Agent;
 use App\Entity\Conversation;
+use App\Entity\ConversationStatus;
 use App\Entity\MessageRole;
 use App\Entity\Task;
 use App\Message\RunConversationTurn;
@@ -63,5 +64,19 @@ final class Conversations
         $this->bus->dispatch(new RunConversationTurn((int) $conversation->getId()));
 
         return true;
+    }
+
+    /**
+     * Gives up on a run that seems stuck (worker died, queue not consumed) so the owner can write again.
+     * If the worker is in fact still going, its late answer is discarded.
+     */
+    public function stopWaiting(Conversation $conversation): void
+    {
+        if (ConversationStatus::Working !== $conversation->getStatus()) {
+            return;
+        }
+        $conversation->endRun()->setStatus(ConversationStatus::Idle);
+        $conversation->addMessage(MessageRole::Notice, 'Stopped waiting for '.$conversation->getAgent()->getName().'; the run may have crashed. Send your message again to retry.');
+        $this->em->flush();
     }
 }

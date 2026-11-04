@@ -71,6 +71,16 @@ final class ConversationController extends AbstractController
         return $this->backToConversation($conversation);
     }
 
+    #[Route('/conversations/{id}/stop', name: 'conversation_stop', requirements: ['id' => '\d+'], methods: ['POST'])]
+    public function stop(Conversation $conversation, Request $request): Response
+    {
+        if ($this->isCsrfTokenValid('conversation-stop-'.$conversation->getId(), (string) $request->request->get('_token'))) {
+            $this->conversations->stopWaiting($conversation);
+        }
+
+        return $this->backToConversation($conversation);
+    }
+
     /** The owner's answers to the questions in the agent's latest message, sent back as one chat message. */
     #[Route('/conversations/{id}/answers', name: 'conversation_answer', requirements: ['id' => '\d+'], methods: ['POST'])]
     public function answer(Conversation $conversation, Request $request): Response

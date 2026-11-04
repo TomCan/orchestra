@@ -16,6 +16,7 @@ final class ClaudeCodeRunner implements AgentRunner
     private const MCP_SERVER = 'orchestra';
     private const TIMEOUT_SECONDS = 900;
     private const DEFAULT_PROFILE = 'manager';
+    private const HEARTBEAT_SECONDS = 5;
 
     public function __construct(
         private readonly RunTokenManager $tokens,
@@ -71,7 +72,8 @@ final class ClaudeCodeRunner implements AgentRunner
 
         $command = [
             'claude', '-p',
-            '--output-format', 'json',
+            // One JSON event per line, so progress can be reported while the agent works.
+            '--output-format', 'stream-json', '--verbose',
             '--append-system-prompt', $context->systemPrompt,
             '--mcp-config', $mcpConfig,
             '--strict-mcp-config',
@@ -107,13 +109,89 @@ final class ClaudeCodeRunner implements AgentRunner
                 $context->prompt,
                 self::TIMEOUT_SECONDS,
             );
-            $context->emit('model_request', 'claude -p');
-            $process->run();
+            $context->emit('started', 'Claude Code started');
 
-            return $this->parse($process->getOutput(), $process->getErrorOutput(), $process->getExitCode(), $started);
+            $buffer = '';
+            $lines = [];
+            $onOutput = function (string $type, string $chunk) use (&$buffer, &$lines, $context): void {
+                if (Process::OUT !== $type) {
+                    return;
+                }
+                $buffer .= $chunk;
+                while (false !== ($end = strpos($buffer, "\n"))) {
+                    $line = trim(substr($buffer, 0, $end));
+                    $buffer = substr($buffer, $end + 1);
+                    if ('' !== $line) {
+                        $lines[] = $line;
+                        $this->announce($line, $context);
+                    }
+                }
+            };
+
+            $process->start($onOutput);
+            $lastBeat = hrtime(true);
+            while ($process->isRunning()) {
+                $process->checkTimeout();
+                if (hrtime(true) - $lastBeat >= self::HEARTBEAT_SECONDS * 1_000_000_000) {
+                    $context->emit('heartbeat', '');
+                    $lastBeat = hrtime(true);
+                }
+                usleep(200_000);
+            }
+            $onOutput(Process::OUT, "\n"); // a final line without trailing newline
+
+            return $this->parse($this->resultEvent($lines), $process->getErrorOutput(), $process->getExitCode(), $started);
         } catch (\Throwable $e) {
             return new RunResult(RunStatus::Failed, error: $e->getMessage(), durationMs: $this->elapsed($started));
         }
+    }
+
+    /**
+     * Turns one stream-json event into a human-readable progress line (assistant text, tool calls).
+     */
+    private function announce(string $line, RunContext $context): void
+    {
+        $event = json_decode($line, true);
+        if (!\is_array($event)) {
+            return;
+        }
+        if ('system' === ($event['type'] ?? null) && 'init' === ($event['subtype'] ?? null)) {
+            $context->emit('session', 'Session ready');
+
+            return;
+        }
+        if ('assistant' !== ($event['type'] ?? null)) {
+            return;
+        }
+        foreach ($event['message']['content'] ?? [] as $block) {
+            if ('tool_use' === ($block['type'] ?? null)) {
+                $context->emit('tool_call', $this->describeTool((string) ($block['name'] ?? '?'), (array) ($block['input'] ?? [])));
+            } elseif ('text' === ($block['type'] ?? null) && '' !== trim((string) $block['text'])) {
+                $context->emit('message', trim((string) $block['text']));
+            }
+        }
+    }
+
+    private function describeTool(string $name, array $input): string
+    {
+        $name = preg_replace('/^mcp__[^_]+__/', '', $name);
+        $detail = $input['description'] ?? $input['file_path'] ?? $input['path'] ?? $input['command'] ?? $input['pattern'] ?? $input['title'] ?? null;
+
+        return \is_string($detail) && '' !== $detail ? $name.': '.$detail : $name;
+    }
+
+    /**
+     * @param list<string> $lines
+     */
+    private function resultEvent(array $lines): string
+    {
+        foreach (array_reverse($lines) as $line) {
+            if ('result' === (json_decode($line, true)['type'] ?? null)) {
+                return $line;
+            }
+        }
+
+        return '';
     }
 
     private function parse(string $stdout, string $stderr, ?int $exitCode, int $started): RunResult
