@@ -16,6 +16,7 @@
         "symfony/ai-anthropic-platform": "1.0.0-BETA1",
         "symfony/ai-bundle": "1.0.0-BETA1",
         "symfony/ai-generic-platform": "1.0.0-BETA1",
+        "symfony/ai-hugging-face-platform": "1.0.0-BETA1",
         "symfony/ai-platform": "1.0.0-BETA1",
         "symfony/console": "8.1.*",
         "symfony/doctrine-messenger": "8.1.*",
