@@ -52,7 +52,7 @@ final class ConnectionController extends AbstractController
         $connection = new Connection($company);
         $preset = $this->presets->get($request->query->getString('preset'));
         if ($preset) {
-            $connection->setPreset($preset->key)->setName($preset->label)->setBaseUrl($preset->baseUrl)
+            $connection->setPreset($preset->key)->setType($preset->type)->setName($preset->label)->setBaseUrl($preset->baseUrl)
                 ->setApiKey($preset->apiKeyVariable ? '${'.$preset->apiKeyVariable.'}' : null)
                 ->setAuthHeader($preset->authHeader)->setAuthScheme($preset->authScheme);
         }

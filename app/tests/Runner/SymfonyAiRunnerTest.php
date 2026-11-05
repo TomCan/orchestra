@@ -134,7 +134,7 @@ final class SymfonyAiRunnerTest extends TestCase
             ->setApiKey('${TEST_HF_KEY}')->setHeaders('X-Project: video');
         $repository = $this->createStub(ConnectionRepository::class);
         $repository->method('find')->willReturn($connection);
-        $runner = new SymfonyAiRunner(new ServiceLocator([]), $this->currentAgent(), $repository, new PlatformFactory(new EnvResolver(), $http), new \App\Skill\ToolboxFactory([], new \App\Skill\ToolSkillRegistry([]), new EnvResolver()));
+        $runner = new SymfonyAiRunner(new ServiceLocator([]), $this->currentAgent(), $repository, new PlatformFactory(new EnvResolver(), $http, new \App\Inference\PlatformTypes([new \App\Inference\OpenAiCompatiblePlatformType()])), new \App\Skill\ToolboxFactory([], new \App\Skill\ToolSkillRegistry([]), new EnvResolver()));
         $agent = (new Agent(new Company()))->setAdapter('symfony_ai')->setAdapterConfig(['connection' => '7', 'model' => 'org/model']);
 
         $result = $runner->run(new RunContext($agent, '', 'Hi'));
@@ -142,6 +142,47 @@ final class SymfonyAiRunnerTest extends TestCase
         self::assertSame(RunStatus::Succeeded, $result->status, (string) $result->error);
         self::assertSame('Hello from HF', $result->output);
         self::assertSame(['https://router.huggingface.co/v1/chat/completions', 'Authorization: Bearer hf_secret', 'X-Project: video'], $requests[0]);
+    }
+
+    public function testRunsOnAnAnthropicConnection(): void
+    {
+        $_SERVER['TEST_ANTHROPIC_KEY'] = 'sk-ant-secret';
+        $requests = [];
+        $http = new MockHttpClient(static function (string $method, string $url, array $options) use (&$requests) {
+            $requests[] = [$url, $options['normalized_headers']['x-api-key'][0] ?? null, $options['normalized_headers']['authorization'][0] ?? null];
+
+            return new MockResponse(json_encode(['id' => 'msg_1', 'type' => 'message', 'role' => 'assistant', 'model' => 'claude-sonnet-4-5', 'content' => [['type' => 'text', 'text' => 'Hello from Claude']], 'stop_reason' => 'end_turn', 'usage' => ['input_tokens' => 3, 'output_tokens' => 4]]), ['response_headers' => ['content-type' => 'application/json']]);
+        });
+        // The preset's URL has no /v1; a pasted one with /v1 must work too.
+        foreach (['https://api.anthropic.com', 'https://proxy.test/anthropic/v1/'] as $baseUrl) {
+            $connection = (new Connection(new Company()))->setName('Claude')->setType('anthropic')->setBaseUrl($baseUrl)->setApiKey('${TEST_ANTHROPIC_KEY}');
+            $repository = $this->createStub(ConnectionRepository::class);
+            $repository->method('find')->willReturn($connection);
+            $types = new \App\Inference\PlatformTypes([new \App\Inference\OpenAiCompatiblePlatformType(), new \App\Inference\AnthropicPlatformType()]);
+            $runner = new SymfonyAiRunner(new ServiceLocator([]), $this->currentAgent(), $repository, new PlatformFactory(new EnvResolver(), $http, $types), new \App\Skill\ToolboxFactory([], new \App\Skill\ToolSkillRegistry([]), new EnvResolver()));
+            $agent = (new Agent(new Company()))->setAdapter('symfony_ai')->setAdapterConfig(['connection' => '7', 'model' => 'claude-sonnet-4-5']);
+
+            $result = $runner->run(new RunContext($agent, 'Be brief.', 'Hi'));
+
+            self::assertSame(RunStatus::Succeeded, $result->status, (string) $result->error);
+            self::assertSame('Hello from Claude', $result->output);
+        }
+        self::assertSame(['https://api.anthropic.com/v1/messages', 'x-api-key: sk-ant-secret', null], $requests[0]);
+        self::assertSame('https://proxy.test/anthropic/v1/messages', $requests[1][0]);
+    }
+
+    public function testUnknownConnectionTypeFailsTheRunWithAClearMessage(): void
+    {
+        $connection = (new Connection(new Company()))->setName('X')->setType('gone')->setBaseUrl('https://x.test');
+        $repository = $this->createStub(ConnectionRepository::class);
+        $repository->method('find')->willReturn($connection);
+        $runner = new SymfonyAiRunner(new ServiceLocator([]), $this->currentAgent(), $repository, $this->factory(), new \App\Skill\ToolboxFactory([], new \App\Skill\ToolSkillRegistry([]), new EnvResolver()));
+        $agent = (new Agent(new Company()))->setAdapter('symfony_ai')->setAdapterConfig(['connection' => '1', 'model' => 'm']);
+
+        $result = $runner->run(new RunContext($agent, '', 'Hi'));
+
+        self::assertSame(RunStatus::Failed, $result->status);
+        self::assertStringContainsString('Unknown connection type "gone"', (string) $result->error);
     }
 
     public function testUndefinedVariableFailsTheRunWithAClearMessage(): void
@@ -160,7 +201,7 @@ final class SymfonyAiRunnerTest extends TestCase
 
     private function factory(): PlatformFactory
     {
-        return new PlatformFactory(new EnvResolver(), new MockHttpClient());
+        return new PlatformFactory(new EnvResolver(), new MockHttpClient(), new \App\Inference\PlatformTypes([new \App\Inference\OpenAiCompatiblePlatformType(), new \App\Inference\AnthropicPlatformType()]));
     }
 
     private function currentAgent(): CurrentAgent

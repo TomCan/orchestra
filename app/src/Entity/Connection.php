@@ -9,7 +9,7 @@ use Symfony\Component\Validator\Constraints as Assert;
 use Symfony\Component\Validator\Context\ExecutionContextInterface;
 
 /**
- * Credentials and endpoint of an OpenAI-compatible inference service. Agents on the Symfony AI harness pick one,
+ * Credentials and endpoint of an inference service (OpenAI-compatible by default, see `type`). Agents on the Symfony AI harness pick one,
  * so several agents can share a connection and one provider can have several (e.g. an API key per project).
  *
  * Every text setting may contain `${VARNAME}` references, resolved when a run starts.
@@ -32,6 +32,10 @@ class Connection
     #[Assert\NotBlank]
     #[Assert\Length(max: 120)]
     private string $name = '';
+
+    /** Key of the PlatformType that talks to this service (see Inference\PlatformTypes). */
+    #[ORM\Column(length: 40, options: ['default' => 'openai_compatible'])]
+    private string $type = 'openai_compatible';
 
     /** Key of the preset this connection started from (see Inference\PresetRegistry); informational only. */
     #[ORM\Column(length: 40, nullable: true)]
@@ -88,6 +92,18 @@ class Connection
     public function setName(?string $name): static
     {
         $this->name = trim((string) $name);
+
+        return $this;
+    }
+
+    public function getType(): string
+    {
+        return $this->type;
+    }
+
+    public function setType(?string $type): static
+    {
+        $this->type = '' === trim((string) $type) ? 'openai_compatible' : trim((string) $type);
 
         return $this;
     }

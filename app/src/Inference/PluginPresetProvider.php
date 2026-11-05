@@ -14,6 +14,7 @@ use Symfony\Component\Yaml\Yaml;
  *     api_key_variable: ACME_API_KEY   # optional
  *     auth_header: Authorization       # optional
  *     auth_scheme: Bearer              # optional, null = send the bare key
+ *     type: openai_compatible          # optional, key of a platform type
  */
 final class PluginPresetProvider implements PresetProvider
 {
@@ -52,7 +53,7 @@ final class PluginPresetProvider implements PresetProvider
         if (!is_string($baseUrl) || !preg_match('~^(https?://|\$\{)~', $baseUrl)) {
             throw new \InvalidArgumentException('"base_url" must be an http(s) URL.');
         }
-        foreach (['api_key_variable', 'auth_header', 'auth_scheme'] as $optional) {
+        foreach (['api_key_variable', 'auth_header', 'auth_scheme', 'type'] as $optional) {
             if (isset($d[$optional]) && !is_string($d[$optional])) {
                 throw new \InvalidArgumentException(sprintf('"%s" must be a string.', $optional));
             }
@@ -71,6 +72,7 @@ final class PluginPresetProvider implements PresetProvider
             apiKeyVariable: $d['api_key_variable'] ?? null,
             authHeader: $d['auth_header'] ?? 'Authorization',
             authScheme: array_key_exists('auth_scheme', $d) ? $d['auth_scheme'] : 'Bearer',
+            type: $d['type'] ?? OpenAiCompatiblePlatformType::KEY,
         );
     }
 }

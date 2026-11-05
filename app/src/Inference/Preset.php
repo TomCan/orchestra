@@ -3,7 +3,7 @@
 namespace App\Inference;
 
 /**
- * Starting values for a connection to a well-known OpenAI-compatible service.
+ * Starting values for a connection to a well-known inference service.
  */
 final readonly class Preset
 {
@@ -15,6 +15,8 @@ final readonly class Preset
         public ?string $apiKeyVariable = null,
         public string $authHeader = 'Authorization',
         public ?string $authScheme = 'Bearer',
+        /** Key of the PlatformType connections from this preset use. */
+        public string $type = OpenAiCompatiblePlatformType::KEY,
     ) {
     }
 }

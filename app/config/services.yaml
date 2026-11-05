@@ -31,6 +31,12 @@ when@test:
         App\Plugin\PluginRegistry:
             autowire: true
             public: true
+        App\Runner\RunnerRegistry:
+            autowire: true
+            public: true
+        App\Inference\PresetRegistry:
+            autowire: true
+            public: true
 
     parameters:
         app.storage_dir: '%kernel.project_dir%/var/storage_test'

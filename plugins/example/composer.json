@@ -1,0 +1,19 @@
+{
+    "name": "orchestra/example-plugin",
+    "description": "Example Orchestra code plugin: a harness and connection presets",
+    "type": "orchestra-plugin",
+    "license": "proprietary",
+    "require": {
+        "php": ">=8.4"
+    },
+    "autoload": {
+        "psr-4": {
+            "Orchestra\\ExamplePlugin\\": "src/"
+        }
+    },
+    "extra": {
+        "orchestra": {
+            "bundle": "Orchestra\\ExamplePlugin\\ExamplePlugin"
+        }
+    }
+}

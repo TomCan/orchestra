@@ -10,6 +10,7 @@ final class CorePresetProvider implements PresetProvider
     public function presets(): array
     {
         return [
+            new Preset(AnthropicPlatformType::KEY, 'Anthropic', 'https://api.anthropic.com', 'ANTHROPIC_API_KEY', authScheme: null, type: AnthropicPlatformType::KEY),
             new Preset('huggingface', 'Hugging Face', 'https://router.huggingface.co/v1', 'HUGGINGFACE_API_KEY'),
             new Preset('openai', 'OpenAI', 'https://api.openai.com/v1', 'OPENAI_API_KEY'),
             new Preset('openrouter', 'OpenRouter', 'https://openrouter.ai/api/v1', 'OPENROUTER_API_KEY'),

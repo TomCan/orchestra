@@ -33,7 +33,7 @@ final class ContributionsTest extends KernelTestCase
         file_put_contents($d.'/plugin.yaml', "name: acme\nversion: \"1\"\n");
         file_put_contents($d.'/agent_templates/researcher.md', "---\nlabel: Researcher\nname: Rae\ntitle: Researcher\nresponsibilities: Finds things\nskills: [acme/search]\n---\nBe thorough.\n");
         file_put_contents($d.'/agent_templates/broken.md', "---\nlabel: Only a label\n---\nx");
-        file_put_contents($d.'/presets/acme-ai.yaml', "label: Acme AI\nbase_url: https://api.acme.ai/v1\napi_key_variable: ACME_API_KEY\nauth_scheme: null\n");
+        file_put_contents($d.'/presets/acme-ai.yaml', "label: Acme AI\nbase_url: https://api.acme.ai/v1\napi_key_variable: ACME_API_KEY\nauth_scheme: null\ntype: anthropic\n");
         file_put_contents($d.'/presets/evil.yaml', "label: Evil\nbase_url: file:///etc/passwd\n");
         mkdir($d.'/mcp_servers', 0777, true);
         file_put_contents($d.'/mcp_servers/search.yaml', "description: Web search\ncommand: npx\nargs: [-y, some-mcp]\nenv: {KEY: \"\${SEARCH_KEY}\"}\n");
@@ -75,6 +75,9 @@ final class ContributionsTest extends KernelTestCase
         self::assertSame('https://api.acme.ai/v1', $acme->baseUrl);
         self::assertSame('ACME_API_KEY', $acme->apiKeyVariable);
         self::assertNull($acme->authScheme);
+        self::assertSame('anthropic', $acme->type);
+        self::assertSame('openai_compatible', $presets['openai']->type);
+        self::assertSame('anthropic', $presets['anthropic']->type);
         self::assertArrayNotHasKey('acme-evil', $presets);
         self::assertSame('custom', array_key_last($presets));
     }
