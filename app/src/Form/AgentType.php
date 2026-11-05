@@ -5,6 +5,7 @@ namespace App\Form;
 use App\Entity\Agent;
 use App\Runner\AgentRunner;
 use App\Skill\SkillRegistry;
+use App\Skill\ToolSkillRegistry;
 use Symfony\Bridge\Doctrine\Form\Type\EntityType;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\ChoiceType;
@@ -24,7 +25,7 @@ use Symfony\Component\Validator\Constraints\NotBlank;
  */
 final class AgentType extends AbstractType
 {
-    public function __construct(private readonly SkillRegistry $skills)
+    public function __construct(private readonly SkillRegistry $skills, private readonly ToolSkillRegistry $toolSkills)
     {
     }
 
@@ -59,6 +60,21 @@ final class AgentType extends AbstractType
                 'expanded' => true,
                 'required' => false,
                 'help' => 'Instruction skills from installed plugins this agent can load when relevant',
+            ]);
+        }
+
+        $toolChoices = [];
+        foreach ($this->toolSkills->all() as $skill) {
+            $toolChoices[sprintf('%s (%s)', $skill->name, $skill->plugin)] = $skill->key;
+        }
+        if ($toolChoices) {
+            $builder->add('toolSkills', ChoiceType::class, [
+                'choices' => $toolChoices,
+                'multiple' => true,
+                'expanded' => true,
+                'required' => false,
+                'label' => 'Tool skills',
+                'help' => 'External tool servers from installed plugins. The agent can call their tools, and a local server runs as a process on this machine while the agent works.',
             ]);
         }
 

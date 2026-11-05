@@ -6,16 +6,15 @@ use App\Entity\MessageRole;
 use App\Inference\PlatformFactory;
 use App\Repository\ConnectionRepository;
 use App\Security\CurrentAgent;
+use App\Skill\ToolboxFactory;
 use Symfony\AI\Agent\Agent;
 use Symfony\AI\Agent\Execution\Update\Progress;
 use Symfony\AI\Agent\InputProcessor\SystemPromptInputProcessor;
 use Symfony\AI\Agent\Toolbox\FaultTolerantToolbox;
-use Symfony\AI\Agent\Toolbox\Toolbox;
 use Symfony\AI\Platform\Message\Message;
 use Symfony\AI\Platform\Message\MessageBag;
 use Symfony\AI\Platform\PlatformInterface;
 use Symfony\AI\Platform\TokenUsage\TokenUsageInterface;
-use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
 use Symfony\Component\DependencyInjection\Attribute\AutowireLocator;
 use Symfony\Component\DependencyInjection\ServiceLocator;
 
@@ -28,16 +27,14 @@ final class SymfonyAiRunner implements AgentRunner
 {
     /**
      * @param ServiceLocator<PlatformInterface> $platforms configured ai.platform services, indexed by platform name
-     * @param iterable<object>                  $tools     #[AsTool] services made available to every native agent
      */
     public function __construct(
         #[AutowireLocator('ai.platform', indexAttribute: 'name')]
         private readonly ServiceLocator $platforms,
-        #[AutowireIterator('ai.tool')]
-        private readonly iterable $tools,
         private readonly CurrentAgent $currentAgent,
         private readonly ConnectionRepository $connections,
         private readonly PlatformFactory $platformFactory,
+        private readonly ToolboxFactory $toolboxes,
     ) {
     }
 
@@ -70,17 +67,19 @@ final class SymfonyAiRunner implements AgentRunner
         $started = hrtime(true);
         $config = $context->agent->getAdapterConfig();
 
+        $toolbox = null;
         try {
             $model = $config['model'] ?? throw new \RuntimeException('No model configured for this agent.');
             $platform = $this->platform($config);
 
+            $toolbox = $this->toolboxes->forAgent($context->agent, static fn (string $warning) => $context->emit('warning', $warning));
             $agent = new Agent(
                 $platform,
                 $model,
                 [new SystemPromptInputProcessor($context->systemPrompt)],
                 [],
                 'agent-'.$context->agent->getId(),
-                new FaultTolerantToolbox(new Toolbox($this->tools)),
+                new FaultTolerantToolbox($toolbox),
                 maxToolCalls: (int) ($config['maxToolCalls'] ?? 50),
             );
 
@@ -102,6 +101,8 @@ final class SymfonyAiRunner implements AgentRunner
             );
         } catch (\Throwable $e) {
             return new RunResult(RunStatus::Failed, error: $e->getMessage(), durationMs: $this->elapsed($started));
+        } finally {
+            $toolbox?->close();
         }
     }
 

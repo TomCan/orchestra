@@ -3,7 +3,9 @@
 namespace App\Runner;
 
 use App\Security\RunTokenManager;
+use App\Inference\EnvResolver;
 use App\Skill\SkillMaterializer;
+use App\Skill\ToolSkillRegistry;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\Process\Process;
@@ -27,6 +29,8 @@ final class ClaudeCodeRunner implements AgentRunner
         private readonly string $agentsDir,
         private readonly PermissionPolicy $permissions,
         private readonly SkillMaterializer $skills,
+        private readonly ToolSkillRegistry $toolSkills,
+        private readonly EnvResolver $env,
     ) {
     }
 
@@ -63,14 +67,24 @@ final class ClaudeCodeRunner implements AgentRunner
     public function buildCommand(RunContext $context): array
     {
         $config = $context->agent->getAdapterConfig();
-        $mcpConfig = json_encode(['mcpServers' => [self::MCP_SERVER => [
+        $servers = [self::MCP_SERVER => [
             'type' => 'http',
             'url' => rtrim($this->publicUrl, '/').'/mcp',
             'headers' => ['Authorization' => 'Bearer '.$this->tokens->issue((int) $context->agent->getId(), self::TIMEOUT_SECONDS + 300)],
-        ]]], JSON_THROW_ON_ERROR);
+        ]];
 
         // Passed inline (not written into the working directory) so the agent cannot edit its own permissions.
         $settings = $this->permissions->settings($config['permissionProfile'] ?? self::DEFAULT_PROFILE, $context->project);
+
+        // Tool skills the owner assigned to this agent: their servers are added and their tools allowed.
+        foreach ($this->toolSkills->resolve($context->agent->getToolSkills()) as $skill) {
+            $server = $skill->server->resolve($this->env);
+            $servers[$skill->alias()] = null !== $server->command
+                ? array_filter(['type' => 'stdio', 'command' => $server->command, 'args' => $server->args, 'env' => $server->env ?: null])
+                : array_filter(['type' => 'http', 'url' => $server->url, 'headers' => $server->headers ?: null]);
+            $settings['permissions']['allow'][] = 'mcp__'.$skill->alias();
+        }
+        $mcpConfig = json_encode(['mcpServers' => $servers], JSON_THROW_ON_ERROR);
 
         $command = [
             'claude', '-p',

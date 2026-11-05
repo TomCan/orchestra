@@ -78,6 +78,7 @@ final class Staffing
             'adapter' => $agent->getAdapter(),
             'adapterConfig' => $agent->getAdapterConfig(),
             'skills' => $agent->getSkills(),
+            'toolSkills' => $agent->getToolSkills(),
         ]);
     }
 

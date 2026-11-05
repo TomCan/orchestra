@@ -64,6 +64,14 @@ class Agent
     #[ORM\Column(type: 'json', options: ['default' => '[]'])]
     private array $skills = [];
 
+    /**
+     * Keys of the tool skills (external MCP servers, see App\Skill\ToolSkill) this agent gets the tools of.
+     *
+     * @var list<string>
+     */
+    #[ORM\Column(type: 'json', options: ['default' => '[]'])]
+    private array $toolSkills = [];
+
     #[ORM\Column(enumType: AgentStatus::class)]
     private AgentStatus $status = AgentStatus::Active;
 
@@ -196,6 +204,24 @@ class Agent
     public function setSkills(array $skills): static
     {
         $this->skills = array_values(array_unique($skills));
+
+        return $this;
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function getToolSkills(): array
+    {
+        return $this->toolSkills;
+    }
+
+    /**
+     * @param list<string> $toolSkills
+     */
+    public function setToolSkills(array $toolSkills): static
+    {
+        $this->toolSkills = array_values(array_unique($toolSkills));
 
         return $this;
     }

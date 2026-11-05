@@ -38,7 +38,7 @@ final class SymfonyAiRunnerTest extends TestCase
                 return '{"name":"Acme"}';
             }
         };
-        $runner = new SymfonyAiRunner(new ServiceLocator(['mock' => static fn () => $platform]), [$tool], $this->currentAgent(), $this->createStub(ConnectionRepository::class), $this->factory());
+        $runner = new SymfonyAiRunner(new ServiceLocator(['mock' => static fn () => $platform]), $this->currentAgent(), $this->createStub(ConnectionRepository::class), $this->factory(), new \App\Skill\ToolboxFactory([$tool], new \App\Skill\ToolSkillRegistry([]), new EnvResolver()));
         $agent = (new Agent(new Company()))->setAdapter('symfony_ai')->setAdapterConfig(['platform' => 'mock', 'model' => 'any']);
         $events = [];
 
@@ -54,7 +54,7 @@ final class SymfonyAiRunnerTest extends TestCase
 
     public function testReportsMissingPlatformAsFailedRun(): void
     {
-        $runner = new SymfonyAiRunner(new ServiceLocator([]), [], $this->currentAgent(), $this->createStub(ConnectionRepository::class), $this->factory());
+        $runner = new SymfonyAiRunner(new ServiceLocator([]), $this->currentAgent(), $this->createStub(ConnectionRepository::class), $this->factory(), new \App\Skill\ToolboxFactory([], new \App\Skill\ToolSkillRegistry([]), new EnvResolver()));
         $agent = (new Agent(new Company()))->setAdapter('symfony_ai')->setAdapterConfig(['platform' => 'nope', 'model' => 'x']);
 
         $result = $runner->run(new RunContext($agent, '', 'Go'));
@@ -83,7 +83,7 @@ final class SymfonyAiRunnerTest extends TestCase
                 return 'ok';
             }
         };
-        $runner = new SymfonyAiRunner(new ServiceLocator(['mock' => static fn () => $platform]), [$tool], $current, $this->createStub(ConnectionRepository::class), $this->factory());
+        $runner = new SymfonyAiRunner(new ServiceLocator(['mock' => static fn () => $platform]), $current, $this->createStub(ConnectionRepository::class), $this->factory(), new \App\Skill\ToolboxFactory([$tool], new \App\Skill\ToolSkillRegistry([]), new EnvResolver()));
         $agent = (new Agent(new Company()))->setName('Writer')->setAdapter('symfony_ai')->setAdapterConfig(['platform' => 'mock', 'model' => 'any']);
 
         $result = $runner->run(new RunContext($agent, '', 'Go'));
@@ -111,7 +111,7 @@ final class SymfonyAiRunnerTest extends TestCase
                 return ToolErrors::run(static fn () => throw new \InvalidArgumentException('There is no task 999.'));
             }
         };
-        $runner = new SymfonyAiRunner(new ServiceLocator(['mock' => static fn () => $platform]), [$tool], $this->currentAgent(), $this->createStub(ConnectionRepository::class), $this->factory());
+        $runner = new SymfonyAiRunner(new ServiceLocator(['mock' => static fn () => $platform]), $this->currentAgent(), $this->createStub(ConnectionRepository::class), $this->factory(), new \App\Skill\ToolboxFactory([$tool], new \App\Skill\ToolSkillRegistry([]), new EnvResolver()));
         $agent = (new Agent(new Company()))->setAdapter('symfony_ai')->setAdapterConfig(['platform' => 'mock', 'model' => 'any']);
 
         $result = $runner->run(new RunContext($agent, '', 'Go'));
@@ -134,7 +134,7 @@ final class SymfonyAiRunnerTest extends TestCase
             ->setApiKey('${TEST_HF_KEY}')->setHeaders('X-Project: video');
         $repository = $this->createStub(ConnectionRepository::class);
         $repository->method('find')->willReturn($connection);
-        $runner = new SymfonyAiRunner(new ServiceLocator([]), [], $this->currentAgent(), $repository, new PlatformFactory(new EnvResolver(), $http));
+        $runner = new SymfonyAiRunner(new ServiceLocator([]), $this->currentAgent(), $repository, new PlatformFactory(new EnvResolver(), $http), new \App\Skill\ToolboxFactory([], new \App\Skill\ToolSkillRegistry([]), new EnvResolver()));
         $agent = (new Agent(new Company()))->setAdapter('symfony_ai')->setAdapterConfig(['connection' => '7', 'model' => 'org/model']);
 
         $result = $runner->run(new RunContext($agent, '', 'Hi'));
@@ -149,7 +149,7 @@ final class SymfonyAiRunnerTest extends TestCase
         $connection = (new Connection(new Company()))->setName('X')->setBaseUrl('https://x.test/v1')->setApiKey('${NOPE_NOT_SET}');
         $repository = $this->createStub(ConnectionRepository::class);
         $repository->method('find')->willReturn($connection);
-        $runner = new SymfonyAiRunner(new ServiceLocator([]), [], $this->currentAgent(), $repository, $this->factory());
+        $runner = new SymfonyAiRunner(new ServiceLocator([]), $this->currentAgent(), $repository, $this->factory(), new \App\Skill\ToolboxFactory([], new \App\Skill\ToolSkillRegistry([]), new EnvResolver()));
         $agent = (new Agent(new Company()))->setAdapter('symfony_ai')->setAdapterConfig(['connection' => '1', 'model' => 'm']);
 
         $result = $runner->run(new RunContext($agent, '', 'Hi'));

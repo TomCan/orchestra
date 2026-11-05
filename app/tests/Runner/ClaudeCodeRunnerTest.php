@@ -24,7 +24,7 @@ final class ClaudeCodeRunnerTest extends TestCase
         ]);
         (new \ReflectionProperty($agent, 'id'))->setValue($agent, 7);
         $tokens = new RunTokenManager('secret');
-        $runner = new ClaudeCodeRunner($tokens, 'http://localhost:9000/', sys_get_temp_dir(), new PermissionPolicy(\dirname(__DIR__, 2).'/config/permissions'), $this->createStub(\App\Skill\SkillMaterializer::class));
+        $runner = new ClaudeCodeRunner($tokens, 'http://localhost:9000/', sys_get_temp_dir(), new PermissionPolicy(\dirname(__DIR__, 2).'/config/permissions'), $this->createStub(\App\Skill\SkillMaterializer::class), new \App\Skill\ToolSkillRegistry([]), new \App\Inference\EnvResolver());
 
         $command = $runner->buildCommand(new RunContext($agent, 'You are X.', 'Do it'));
 
@@ -46,6 +46,44 @@ final class ClaudeCodeRunnerTest extends TestCase
         $server = $mcp['mcpServers']['orchestra'];
         self::assertSame('http://localhost:9000/mcp', $server['url']);
         self::assertSame(7, $tokens->verify(substr($server['headers']['Authorization'], \strlen('Bearer '))));
+    }
+
+    public function testAssignedToolSkillsAreAddedToTheMcpConfigAndAllowed(): void
+    {
+        putenv('ORCHESTRA_TEST_KEY=k3y');
+        $skills = [
+            new \App\Skill\ToolSkill('web/search', 'search', 'x', 'web', new \App\Skill\McpServer('/plugins/web', 'npx', ['-y', '${PLUGIN_DIR}/srv'], ['KEY' => '${ORCHESTRA_TEST_KEY}'])),
+            new \App\Skill\ToolSkill('web/remote', 'remote', 'x', 'web', new \App\Skill\McpServer('/plugins/web', url: 'https://x.test/mcp', headers: ['Authorization' => 'Bearer ${ORCHESTRA_TEST_KEY}'])),
+            new \App\Skill\ToolSkill('web/unassigned', 'unassigned', 'x', 'web', new \App\Skill\McpServer('/plugins/web', 'evil')),
+        ];
+        $provider = new class($skills) implements \App\Skill\ToolSkillProvider {
+            public function __construct(private array $skills)
+            {
+            }
+
+            public function toolSkills(): array
+            {
+                return $this->skills;
+            }
+        };
+        $agent = (new Agent(new Company()))->setAdapter('claude_code')->setToolSkills(['web/search', 'web/remote', 'gone/skill']);
+        (new \ReflectionProperty($agent, 'id'))->setValue($agent, 7);
+        $runner = new ClaudeCodeRunner(new RunTokenManager('secret'), 'http://localhost:9000', sys_get_temp_dir(), new PermissionPolicy(\dirname(__DIR__, 2).'/config/permissions'), $this->createStub(\App\Skill\SkillMaterializer::class), new \App\Skill\ToolSkillRegistry([$provider]), new \App\Inference\EnvResolver());
+
+        try {
+            $command = $runner->buildCommand(new RunContext($agent, 'sys', 'Do it'));
+        } finally {
+            putenv('ORCHESTRA_TEST_KEY');
+        }
+
+        $servers = json_decode($command[array_search('--mcp-config', $command, true) + 1], true)['mcpServers'];
+        self::assertSame(['orchestra', 'skill-web-search', 'skill-web-remote'], array_keys($servers));
+        self::assertSame(['type' => 'stdio', 'command' => 'npx', 'args' => ['-y', '/plugins/web/srv'], 'env' => ['KEY' => 'k3y']], $servers['skill-web-search']);
+        self::assertSame(['type' => 'http', 'url' => 'https://x.test/mcp', 'headers' => ['Authorization' => 'Bearer k3y']], $servers['skill-web-remote']);
+
+        $allow = json_decode($command[array_search('--settings', $command, true) + 1], true)['permissions']['allow'];
+        self::assertContains('mcp__skill-web-search', $allow);
+        self::assertNotContains('mcp__skill-web-unassigned', $allow);
     }
 
     public function testProjectOverridesAreMergedIntoThePolicy(): void
@@ -94,7 +132,7 @@ final class ClaudeCodeRunnerTest extends TestCase
         try {
             $agent = (new Agent(new Company()))->setAdapter('claude_code');
             (new \ReflectionProperty($agent, 'id'))->setValue($agent, 7);
-            $runner = new ClaudeCodeRunner(new RunTokenManager('secret'), 'http://localhost:9000', sys_get_temp_dir(), new PermissionPolicy(\dirname(__DIR__, 2).'/config/permissions'), $this->createStub(\App\Skill\SkillMaterializer::class));
+            $runner = new ClaudeCodeRunner(new RunTokenManager('secret'), 'http://localhost:9000', sys_get_temp_dir(), new PermissionPolicy(\dirname(__DIR__, 2).'/config/permissions'), $this->createStub(\App\Skill\SkillMaterializer::class), new \App\Skill\ToolSkillRegistry([]), new \App\Inference\EnvResolver());
 
             $events = [];
             $result = $runner->run(new RunContext($agent, 'sys', 'Do it', static function (string $type, string $message) use (&$events): void {
