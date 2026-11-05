@@ -2,12 +2,14 @@
 
 namespace App\Inference;
 
-final class Presets
+/** The well-known OpenAI-compatible services that ship with Orchestra. */
+final class CorePresetProvider implements PresetProvider
 {
-    /** @return array<string, Preset> */
-    public static function all(): array
+    public const CUSTOM = 'custom';
+
+    public function presets(): array
     {
-        $presets = [
+        return [
             new Preset('huggingface', 'Hugging Face', 'https://router.huggingface.co/v1', 'HUGGINGFACE_API_KEY'),
             new Preset('openai', 'OpenAI', 'https://api.openai.com/v1', 'OPENAI_API_KEY'),
             new Preset('openrouter', 'OpenRouter', 'https://openrouter.ai/api/v1', 'OPENROUTER_API_KEY'),
@@ -16,14 +18,7 @@ final class Presets
             new Preset('mistral', 'Mistral', 'https://api.mistral.ai/v1', 'MISTRAL_API_KEY'),
             new Preset('ollama', 'Ollama (local)', 'http://localhost:11434/v1'),
             new Preset('lmstudio', 'LM Studio (local)', 'http://localhost:1234/v1'),
-            new Preset('custom', 'Other OpenAI-compatible endpoint'),
+            new Preset(self::CUSTOM, 'Other OpenAI-compatible endpoint'),
         ];
-
-        return array_combine(array_map(static fn (Preset $p) => $p->key, $presets), $presets);
-    }
-
-    public static function get(?string $key): ?Preset
-    {
-        return self::all()[(string) $key] ?? null;
     }
 }

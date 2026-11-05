@@ -4,7 +4,7 @@ namespace App\Controller;
 
 use App\Entity\Connection;
 use App\Form\ConnectionType;
-use App\Inference\Presets;
+use App\Inference\PresetRegistry;
 use App\Repository\AgentRepository;
 use App\Repository\CompanyRepository;
 use App\Repository\ConnectionRepository;
@@ -24,6 +24,7 @@ final class ConnectionController extends AbstractController
         private readonly ConnectionRepository $connections,
         private readonly AgentRepository $agents,
         private readonly EntityManagerInterface $em,
+        private readonly PresetRegistry $presets,
     ) {
     }
 
@@ -41,7 +42,7 @@ final class ConnectionController extends AbstractController
             $usage[$connection->getId()] = $this->agentsUsing($connection);
         }
 
-        return $this->render('connection/index.html.twig', ['connections' => $connections, 'usage' => $usage, 'presets' => Presets::all()]);
+        return $this->render('connection/index.html.twig', ['connections' => $connections, 'usage' => $usage, 'presets' => $this->presets->all()]);
     }
 
     #[Route('/new', name: 'connection_new')]
@@ -49,7 +50,7 @@ final class ConnectionController extends AbstractController
     {
         $company = $this->companies->current() ?? throw $this->createNotFoundException();
         $connection = new Connection($company);
-        $preset = Presets::get($request->query->getString('preset'));
+        $preset = $this->presets->get($request->query->getString('preset'));
         if ($preset) {
             $connection->setPreset($preset->key)->setName($preset->label)->setBaseUrl($preset->baseUrl)
                 ->setApiKey($preset->apiKeyVariable ? '${'.$preset->apiKeyVariable.'}' : null)
@@ -65,7 +66,7 @@ final class ConnectionController extends AbstractController
             return $this->redirectToRoute('connection_index');
         }
 
-        return $this->render('connection/form.html.twig', ['form' => $form, 'title' => 'New connection', 'presets' => $preset ? [] : Presets::all(), 'preset' => $preset]);
+        return $this->render('connection/form.html.twig', ['form' => $form, 'title' => 'New connection', 'presets' => $preset ? [] : $this->presets->all(), 'preset' => $preset]);
     }
 
     #[Route('/{id}/edit', name: 'connection_edit', requirements: ['id' => '\d+'])]

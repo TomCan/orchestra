@@ -1,6 +1,6 @@
 # Plugins
 
-See decision D22. Status: **phases 1-2 done** (plugin core, instruction skills). Contribution ports and tool skills are next.
+See decision D22. Status: **phases 1-3 done** (plugin core, instruction skills, agent template and preset ports). Tool skills and platform types are next.
 
 ## Concepts
 A plugin is a named, versioned bundle of contributions. Contribution types:
@@ -46,10 +46,17 @@ A skill is `skills/<folder>/SKILL.md` with YAML frontmatter (`description` requi
 - The system prompt lists only key + description of the agent's skills. The agent calls `load_skill(key)` to get the instructions (plus the list of extra files) and `read_skill_file(key, path)` for those files. Both exist as native tools and as MCP tools. An agent can only load skills assigned to it; file reads are confined to the skill folder.
 - Claude Code agents running in the per-agent directory (`var/agents/<id>`) also get the skills copied into `.claude/skills/`. A custom working directory is never written to.
 
+## Agent templates and connection presets
+Both are extension ports (`App\Agent\AgentTemplateProvider`, `App\Inference\PresetProvider`, tagged `app.agent_template_provider` / `app.preset_provider`). Orchestra's own templates (`resources/agent_templates/`) and presets are just the first providers; plugins add theirs, and code plugins can register further providers as ordinary tagged services.
+
+- `agent_templates/<file>.md`: frontmatter `label`, `name`, `title`, `responsibilities` (required), `kickoff_title`, `kickoff`, `skills` (default skills, a list of keys); the body is the agent's instructions. Key: `<plugin>/<file>`.
+- `presets/<file>.yaml`: `label`, `base_url` (required), `api_key_variable`, `auth_header`, `auth_scheme`. Key: `<plugin>-<file>` (max 40 characters).
+- Invalid files are skipped silently so one bad file cannot hide the rest. YAML gotcha: quote any value containing `: `.
+
 ## Code
-`App\Skill` (`SkillRegistry`, `SkillParser`, `SkillMaterializer`), `App\Application\Skills` (assignment checks), `App\Ai\Tool\SkillTools`, `App\Mcp\SkillTools`.
+`App\Skill` (`SkillRegistry`, `SkillParser`, `SkillMaterializer`), `App\Application\Skills` (assignment checks), `App\Ai\Tool\SkillTools`, `App\Mcp\SkillTools`, `App\Agent\AgentTemplates` + providers, `App\Inference\PresetRegistry` + providers.
 
 `App\Plugin`: `ManifestParser`, `PluginManifest`, `PluginInstaller`, `PluginRegistry` (enabled plugins with their paths; contribution registries build on it). `App\Entity\Plugin`.
 
 ## Next
-Move `AgentTemplates` and `Presets` onto provider ports, then tool skills and `PlatformType`.
+Tool skills and `PlatformType`.

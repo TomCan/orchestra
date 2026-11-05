@@ -2,13 +2,17 @@
 
 namespace App\Agent;
 
-use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
 
+/** All agent templates from every provider (the app, plugins). */
 final class AgentTemplates
 {
+    /**
+     * @param iterable<AgentTemplateProvider> $providers
+     */
     public function __construct(
-        #[Autowire('%kernel.project_dir%/resources/agent_templates')]
-        private readonly string $dir,
+        #[AutowireIterator('app.agent_template_provider')]
+        private readonly iterable $providers,
     ) {
     }
 
@@ -17,18 +21,14 @@ final class AgentTemplates
      */
     public function all(): array
     {
-        $consultant = new AgentTemplate(
-            key: 'business-consultant',
-            label: 'Business consultant',
-            name: 'Consultant',
-            title: 'Business consultant',
-            responsibilities: 'Helps the owner define the company: mission, values, goals and targets, and proposes the roles (agents) needed to reach them.',
-            instructions: (string) file_get_contents($this->dir.'/business-consultant.md'),
-            kickoffTitle: 'Define the company',
-            kickoff: 'Hi, I just set up this company. Please start the onboarding: interview me about the company and help me define its mission, values, goals and targets.',
-        );
+        $all = [];
+        foreach ($this->providers as $provider) {
+            foreach ($provider->templates() as $template) {
+                $all[$template->key] ??= $template;
+            }
+        }
 
-        return [$consultant->key => $consultant];
+        return $all;
     }
 
     public function get(string $key): ?AgentTemplate

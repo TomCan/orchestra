@@ -74,7 +74,7 @@ final class AgentController extends AbstractController
 
         if ($template = $this->templates->get((string) $request->query->get('template'))) {
             $agent->setName($template->name)->setTitle($template->title)
-                ->setResponsibilities($template->responsibilities)->setInstructions($template->instructions);
+                ->setResponsibilities($template->responsibilities)->setInstructions($template->instructions)->setSkills($template->skills);
         }
 
         return $this->handleForm($request, $agent, $runner, 'Agent hired.', $this->templates->get((string) $request->query->get('template')));

@@ -33,7 +33,7 @@ class Connection
     #[Assert\Length(max: 120)]
     private string $name = '';
 
-    /** Key of the preset this connection started from (see Inference\Presets); informational only. */
+    /** Key of the preset this connection started from (see Inference\PresetRegistry); informational only. */
     #[ORM\Column(length: 40, nullable: true)]
     private ?string $preset = null;
 

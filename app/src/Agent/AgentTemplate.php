@@ -17,6 +17,8 @@ final readonly class AgentTemplate
         /** Description of the onboarding task assigned to the agent when hired from this template (empty = no onboarding). */
         public string $kickoff = '',
         public string $kickoffTitle = '',
+        /** @var list<string> keys of skills assigned to agents hired from this template */
+        public array $skills = [],
     ) {
     }
 }
