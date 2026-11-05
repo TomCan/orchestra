@@ -3,6 +3,7 @@
 namespace App\Runner;
 
 use App\Security\RunTokenManager;
+use App\Skill\SkillMaterializer;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\Process\Process;
@@ -25,6 +26,7 @@ final class ClaudeCodeRunner implements AgentRunner
         #[Autowire('%kernel.project_dir%/var/agents')]
         private readonly string $agentsDir,
         private readonly PermissionPolicy $permissions,
+        private readonly SkillMaterializer $skills,
     ) {
     }
 
@@ -220,8 +222,11 @@ final class ClaudeCodeRunner implements AgentRunner
 
     private function workingDir(RunContext $context): string
     {
-        $dir = $context->agent->getAdapterConfig()['workingDir'] ?? $this->agentsDir.'/'.$context->agent->getId();
+        $custom = $context->agent->getAdapterConfig()['workingDir'] ?? null;
+        $dir = $custom ?? $this->agentsDir.'/'.$context->agent->getId();
         (new Filesystem())->mkdir($dir);
+        // Only in the directory Orchestra owns; a user-chosen directory is left alone (skills still load through MCP).
+        $custom || $this->skills->sync($context->agent, $dir);
 
         return $dir;
     }

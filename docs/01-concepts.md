@@ -27,4 +27,4 @@ We studied a working multi-agent setup (an 11-agent video production company run
 
 ## Scope for v1
 Keep: agents + org chart, tasks with parent/child + blocks, status-driven runs, comments, documents/deliverables, wake queue, atomic checkout, run log, per-run metrics, approval for hiring.
-Drop for now: multi-company, plugins, S3, secrets vault, budgets (record cost only), OpenTelemetry, routines (maybe M7).
+Drop for now: multi-company, S3, secrets vault, budgets (record cost only), OpenTelemetry, routines (maybe M7).

@@ -9,6 +9,8 @@
 parameters:
     # Project files live here, one directory per project. Back this up with the database.
     app.storage_dir: '%kernel.project_dir%/var/storage'
+    # Installed plugins, one directory per plugin (see App\Plugin). Back this up with the database.
+    app.plugins_dir: '%kernel.project_dir%/var/plugins'
 
 services:
     # default configuration for services in *this* file
@@ -25,5 +27,11 @@ services:
     # please note that last definitions always *replace* previous ones
 
 when@test:
+    services:
+        App\Plugin\PluginRegistry:
+            autowire: true
+            public: true
+
     parameters:
         app.storage_dir: '%kernel.project_dir%/var/storage_test'
+        app.plugins_dir: '%kernel.project_dir%/var/plugins_test'

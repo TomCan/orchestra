@@ -56,6 +56,14 @@ class Agent
     #[ORM\Column(type: 'json')]
     private array $adapterConfig = [];
 
+    /**
+     * Keys of the instruction skills (see App\Skill) this agent may use.
+     *
+     * @var list<string>
+     */
+    #[ORM\Column(type: 'json', options: ['default' => '[]'])]
+    private array $skills = [];
+
     #[ORM\Column(enumType: AgentStatus::class)]
     private AgentStatus $status = AgentStatus::Active;
 
@@ -170,6 +178,24 @@ class Agent
     public function setAdapterConfig(array $adapterConfig): static
     {
         $this->adapterConfig = $adapterConfig;
+
+        return $this;
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function getSkills(): array
+    {
+        return $this->skills;
+    }
+
+    /**
+     * @param list<string> $skills
+     */
+    public function setSkills(array $skills): static
+    {
+        $this->skills = array_values(array_unique($skills));
 
         return $this;
     }

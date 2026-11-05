@@ -4,6 +4,7 @@ namespace App\Form;
 
 use App\Entity\Agent;
 use App\Runner\AgentRunner;
+use App\Skill\SkillRegistry;
 use Symfony\Bridge\Doctrine\Form\Type\EntityType;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\ChoiceType;
@@ -23,6 +24,10 @@ use Symfony\Component\Validator\Constraints\NotBlank;
  */
 final class AgentType extends AbstractType
 {
+    public function __construct(private readonly SkillRegistry $skills)
+    {
+    }
+
     public function buildForm(FormBuilderInterface $builder, array $options): void
     {
         /** @var AgentRunner $runner */
@@ -42,6 +47,20 @@ final class AgentType extends AbstractType
                 'label' => 'Reports to',
             ])
         ;
+
+        $skillChoices = [];
+        foreach ($this->skills->all() as $skill) {
+            $skillChoices[sprintf('%s (%s)', $skill->name, $skill->plugin)] = $skill->key;
+        }
+        if ($skillChoices) {
+            $builder->add('skills', ChoiceType::class, [
+                'choices' => $skillChoices,
+                'multiple' => true,
+                'expanded' => true,
+                'required' => false,
+                'help' => 'Instruction skills from installed plugins this agent can load when relevant',
+            ]);
+        }
 
         $config = $builder->create('adapterConfig', FormType::class, ['label' => $runner->label().' settings']);
         foreach ($runner->configFields() as $field) {

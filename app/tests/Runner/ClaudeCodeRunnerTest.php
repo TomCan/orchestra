@@ -24,7 +24,7 @@ final class ClaudeCodeRunnerTest extends TestCase
         ]);
         (new \ReflectionProperty($agent, 'id'))->setValue($agent, 7);
         $tokens = new RunTokenManager('secret');
-        $runner = new ClaudeCodeRunner($tokens, 'http://localhost:9000/', sys_get_temp_dir(), new PermissionPolicy(\dirname(__DIR__, 2).'/config/permissions'));
+        $runner = new ClaudeCodeRunner($tokens, 'http://localhost:9000/', sys_get_temp_dir(), new PermissionPolicy(\dirname(__DIR__, 2).'/config/permissions'), $this->createStub(\App\Skill\SkillMaterializer::class));
 
         $command = $runner->buildCommand(new RunContext($agent, 'You are X.', 'Do it'));
 
@@ -94,7 +94,7 @@ final class ClaudeCodeRunnerTest extends TestCase
         try {
             $agent = (new Agent(new Company()))->setAdapter('claude_code');
             (new \ReflectionProperty($agent, 'id'))->setValue($agent, 7);
-            $runner = new ClaudeCodeRunner(new RunTokenManager('secret'), 'http://localhost:9000', sys_get_temp_dir(), new PermissionPolicy(\dirname(__DIR__, 2).'/config/permissions'));
+            $runner = new ClaudeCodeRunner(new RunTokenManager('secret'), 'http://localhost:9000', sys_get_temp_dir(), new PermissionPolicy(\dirname(__DIR__, 2).'/config/permissions'), $this->createStub(\App\Skill\SkillMaterializer::class));
 
             $events = [];
             $result = $runner->run(new RunContext($agent, 'sys', 'Do it', static function (string $type, string $message) use (&$events): void {
