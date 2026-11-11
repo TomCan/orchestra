@@ -40,18 +40,22 @@ final class DispatchDueWakeupsHandler
         }
     }
 
-    private function deliver(Wakeup $wakeup): void
+    /**
+     * Delivers one pending wake-up now, for the scheduler and for the owner's "Wake now".
+     * Returns false when it was not delivered: no longer pending, agent inactive, or the conversation still busy (then it stays pending).
+     */
+    public function deliver(Wakeup $wakeup): bool
     {
         $agent = $wakeup->getAgent();
         if (AgentStatus::Active !== $agent->getStatus()) {
             $this->wakeups->cancel($wakeup);
 
-            return;
+            return false;
         }
 
         // The claim is atomic: an overlapping tick, or a cancel that just came in, gets false and leaves it alone.
         if (!$this->wakeups->claim($wakeup)) {
-            return;
+            return false;
         }
         $this->em->refresh($wakeup);
 
@@ -60,11 +64,11 @@ final class DispatchDueWakeupsHandler
         if (null === $conversation) {
             $this->conversations->start($agent, $message, $wakeup->getTask(), 'Wake-up: '.mb_strimwidth($wakeup->getMessage(), 0, 100, '…'));
 
-            return;
+            return true;
         }
 
         if ($this->conversations->say($conversation, $message)) {
-            return;
+            return true;
         }
 
         // The agent is in the middle of a run: try again on the next tick, up to a limit.
@@ -74,5 +78,7 @@ final class DispatchDueWakeupsHandler
             $conversation->addMessage(MessageRole::Notice, sprintf('A wake-up for this conversation could not be delivered because the agent stayed busy: %s', $wakeup->getMessage()));
         }
         $this->em->flush();
+
+        return false;
     }
 }

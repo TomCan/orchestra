@@ -10,7 +10,12 @@ use App\Entity\Conversation;
 use App\Entity\ConversationStatus;
 use App\Entity\MessageRole;
 use App\Form\ChatMessageType;
+use App\MessageHandler\DispatchDueWakeupsHandler;
 use App\Repository\ConversationRepository;
+use App\Repository\WakeupRepository;
+use App\Entity\Wakeup;
+use App\Entity\WakeupStatus;
+use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -23,6 +28,9 @@ final class ConversationController extends AbstractController
         private readonly ConversationRepository $repository,
         private readonly QuestionParser $questionParser,
         private readonly AnswerFormatter $answerFormatter,
+        private readonly WakeupRepository $wakeups,
+        private readonly EntityManagerInterface $em,
+        private readonly DispatchDueWakeupsHandler $wakeupDelivery,
     ) {
     }
 
@@ -91,6 +99,27 @@ final class ConversationController extends AbstractController
         }
 
         return $this->backToConversation($conversation);
+    }
+
+    /** The owner cancels a pending wake-up, or fires it right now. */
+    #[Route('/wakeups/{id}', name: 'wakeup_act', requirements: ['id' => '\d+'], methods: ['POST'])]
+    public function wakeup(Wakeup $wakeup, Request $request): Response
+    {
+        $conversation = $wakeup->getConversation();
+        if (!$this->isCsrfTokenValid('wakeup-'.$wakeup->getId(), (string) $request->request->get('_token'))) {
+            $this->addFlash('error', 'That form expired; try again.');
+        } elseif ($request->request->has('cancel')) {
+            if (!$this->wakeups->cancel($wakeup)) {
+                $this->addFlash('error', 'That wake-up is no longer pending.');
+            }
+        } elseif (!$this->wakeupDelivery->deliver($wakeup)) {
+            $this->em->refresh($wakeup);
+            $this->addFlash('error', WakeupStatus::Pending === $wakeup->getStatus()
+                ? sprintf('%s is still answering; try again in a moment.', $wakeup->getAgent()->getName())
+                : 'That wake-up is no longer pending.');
+        }
+
+        return $conversation ? $this->backToConversation($conversation) : $this->redirectToRoute('agent_index');
     }
 
     /** The owner's answers to the questions in the agent's latest message, sent back as one chat message. */

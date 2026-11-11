@@ -1,3 +1,16 @@
+{% macro wakeup_cards(list) %}
+    {% for wakeup in list %}
+        <form method="post" action="{{ path('wakeup_act', {id: wakeup.id}) }}" class="card run-parked wakeup">
+            <input type="hidden" name="_token" value="{{ csrf_token('wakeup-' ~ wakeup.id) }}">
+            <strong>Wake-up at {{ wakeup.runAt|date(wakeup.runAt|date('Y-m-d') == 'now'|date('Y-m-d') ? 'H:i' : 'D j M, H:i') }}</strong>
+            <span class="muted">{{ wakeup.message|length > 160 ? wakeup.message|slice(0, 160) ~ '…' : wakeup.message }}</span>
+            <button type="submit" name="fire" value="1">Wake now</button>
+            <button type="submit" name="cancel" value="1" class="secondary">Cancel</button>
+        </form>
+    {% endfor %}
+{% endmacro %}
+{% import _self as wk %}
+{% set wakeups = pending_wakeups(conversation) %}
 {# The latest agent message is answerable (and shown as a dialog) while the owner can write and has not cancelled it. #}
 {% set open_id = form is defined and form and conversation.status.value != 'working' and conversation.messages.last and conversation.messages.last.role.value == 'agent' and parse_message(conversation.messages.last.content).questions and app.request.query.getInt('cancel') != conversation.messages.last.id ? conversation.messages.last.id : null %}
 
@@ -43,6 +56,8 @@
         {% endif %}
     </div>
 
+    {{ wk.wakeup_cards(wakeups[message.id] ?? []) }}
+
     {% if parsed and parsed.questions and message.id == open_id %}
         <form method="post" action="{{ path('conversation_answer', {id: conversation.id}) }}" class="card questions">
             <input type="hidden" name="_token" value="{{ csrf_token('conversation-answer-' ~ conversation.id) }}">
@@ -70,6 +85,8 @@
     {% endif %}
   {% endif %}
 {% endfor %}
+
+{{ wk.wakeup_cards(wakeups[0] ?? []) }}
 
 {% if conversation.status.value == 'working' %}
     {% set beat = conversation.heartbeatAt %}
@@ -115,4 +132,14 @@
         {{ form_errors(form.message) }}
         <button type="submit">Send</button>
     {{ form_end(form) }}
+{% endif %}
+
+{% if wakeups %}
+    {# Something is waiting to fire: reload now and then so its delivery shows up, unless the owner is typing. #}
+    <script>
+        setTimeout(function () {
+            var typing = Array.prototype.some.call(document.querySelectorAll('textarea, input[type=text]'), function (el) { return el.value !== ''; });
+            if (!typing) { location.reload(); }
+        }, 10000);
+    </script>
 {% endif %}

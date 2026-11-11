@@ -9,6 +9,8 @@ use App\Entity\Company;
 use App\Entity\Conversation;
 use App\Entity\ConversationStatus;
 use App\Entity\MessageRole;
+use App\Entity\Wakeup;
+use App\Entity\WakeupStatus;
 use App\Message\RunConversationTurn;
 use App\Message\ResumeParkedConversations;
 use App\MessageHandler\ResumeParkedConversationsHandler;
@@ -47,6 +49,37 @@ final class ConversationTest extends WebTestCase
         $this->em->persist($company);
         $this->em->persist($this->agent);
         $this->em->flush();
+    }
+
+    public function testPendingWakeupShowsUnderTheReplyAndCanBeCancelledOrFired(): void
+    {
+        $conversation = new Conversation($this->agent, 'Chat');
+        $this->em->persist($conversation);
+        $this->em->flush();
+        $wakeup = new Wakeup($this->agent, new \DateTimeImmutable('+1 hour'), 'Check the build', $conversation);
+        $this->em->persist($wakeup);
+        $this->em->flush();
+        $conversation->addMessage(MessageRole::Agent, 'Wake-up set.');
+        $this->em->flush();
+
+        $crawler = $this->client->request('GET', '/conversations/'.$conversation->getId());
+        self::assertSelectorTextContains('.wakeup', 'Check the build');
+        self::assertSelectorExists('.wakeup button[name=fire]');
+
+        $this->client->submit($crawler->filter('.wakeup button[name=cancel]')->form());
+        $this->em->clear();
+        self::assertSame(WakeupStatus::Cancelled, $this->em->find(Wakeup::class, $wakeup->getId())->getStatus());
+
+        $conversation = $this->em->find(Conversation::class, $conversation->getId());
+        $other = new Wakeup($conversation->getAgent(), new \DateTimeImmutable('+1 hour'), 'Now please', $conversation);
+        $this->em->persist($other);
+        $this->em->flush();
+        $crawler = $this->client->request('GET', '/conversations/'.$conversation->getId());
+        $this->client->submit($crawler->filter('.wakeup button[name=fire]')->form());
+        $this->em->clear();
+        self::assertSame(WakeupStatus::Fired, $this->em->find(Wakeup::class, $other->getId())->getStatus());
+        $conversation = $this->em->find(Conversation::class, $conversation->getId());
+        self::assertStringContainsString('Now please', $conversation->getMessages()->last()->getContent());
     }
 
     public function testMultiStepConversationReplaysHistoryAndResumesSession(): void

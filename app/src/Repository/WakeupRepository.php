@@ -3,6 +3,7 @@
 namespace App\Repository;
 
 use App\Entity\Agent;
+use App\Entity\Conversation;
 use App\Entity\Wakeup;
 use App\Entity\WakeupStatus;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
@@ -43,6 +44,22 @@ class WakeupRepository extends ServiceEntityRepository
             ->where('w.agent = :agent')
             ->andWhere('w.status = :pending')
             ->setParameter('agent', $agent)
+            ->setParameter('pending', WakeupStatus::Pending)
+            ->orderBy('w.runAt', 'ASC')
+            ->addOrderBy('w.id', 'ASC')
+            ->getQuery()
+            ->getResult();
+    }
+
+    /**
+     * @return list<Wakeup> pending wake-ups delivered to the conversation, soonest first
+     */
+    public function pendingForConversation(Conversation $conversation): array
+    {
+        return $this->createQueryBuilder('w')
+            ->where('w.conversation = :conversation')
+            ->andWhere('w.status = :pending')
+            ->setParameter('conversation', $conversation)
             ->setParameter('pending', WakeupStatus::Pending)
             ->orderBy('w.runAt', 'ASC')
             ->addOrderBy('w.id', 'ASC')
