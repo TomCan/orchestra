@@ -97,7 +97,19 @@
             </ul>
         {% endif %}
     </div>
-{% elseif form and not open_id %}
+{% elseif conversation.status.value == 'parked' %}
+    {% set resume = conversation.resumeAt %}
+    <div class="card run-parked">
+        <strong>Paused: {{ conversation.resumeNote }}</strong>
+        <span class="muted">Retrying automatically at {{ resume|date(resume|date('Y-m-d') == 'now'|date('Y-m-d') ? 'H:i' : 'D j M, H:i') }}. Writing a message sends it straight away, together with the waiting one.</span>
+        <form method="post" action="{{ path('conversation_retry', {id: conversation.id}) }}">
+            <input type="hidden" name="_token" value="{{ csrf_token('conversation-retry-' ~ conversation.id) }}">
+            <button type="submit">Retry now</button>
+            <button type="submit" name="cancel" value="1" class="secondary">Cancel retry</button>
+        </form>
+    </div>
+{% endif %}
+{% if conversation.status.value != 'working' and form and not open_id %}
     {{ form_start(form) }}
         {{ form_widget(form.message) }}
         {{ form_errors(form.message) }}

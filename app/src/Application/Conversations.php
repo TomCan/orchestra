@@ -45,6 +45,7 @@ final class Conversations
 
     /**
      * Returns false (and stores nothing) while the agent is still answering the previous message.
+     * To a parked conversation the message goes out straight away, together with the one that was waiting for a retry.
      */
     public function say(Conversation $conversation, string $message): bool
     {
@@ -64,6 +65,37 @@ final class Conversations
         $this->bus->dispatch(new RunConversationTurn((int) $conversation->getId()));
 
         return true;
+    }
+
+    /**
+     * Retries a parked conversation's pending message: now (the owner's "Retry now"), or from the scheduler once $dueBy has passed its resume time.
+     * Returns false when it is no longer parked (already retried, cancelled, or the owner wrote again).
+     * If the retry hits the limit again, the conversation is parked anew.
+     */
+    public function retry(Conversation $conversation, ?\DateTimeImmutable $dueBy = null): bool
+    {
+        if (!$this->conversations->claimParked($conversation, $dueBy)) {
+            return false;
+        }
+        $this->em->refresh($conversation);
+        $this->bus->dispatch(new RunConversationTurn((int) $conversation->getId()));
+
+        return true;
+    }
+
+    /**
+     * Drops a pending retry; the unanswered message stays in the thread.
+     */
+    public function cancelRetry(Conversation $conversation): void
+    {
+        // If the scheduler started the retry meanwhile, going idle makes the worker drop it.
+        $this->em->refresh($conversation);
+        if (ConversationStatus::Parked !== $conversation->getStatus()) {
+            return;
+        }
+        $conversation->unpark()->setStatus(ConversationStatus::Idle);
+        $conversation->addMessage(MessageRole::Notice, 'Retry cancelled; '.$conversation->getAgent()->getName().' did not answer this. Send a message to try again.');
+        $this->em->flush();
     }
 
     /**

@@ -81,6 +81,18 @@ final class ConversationController extends AbstractController
         return $this->backToConversation($conversation);
     }
 
+    #[Route('/conversations/{id}/retry', name: 'conversation_retry', requirements: ['id' => '\d+'], methods: ['POST'])]
+    public function retry(Conversation $conversation, Request $request): Response
+    {
+        if ($this->isCsrfTokenValid('conversation-retry-'.$conversation->getId(), (string) $request->request->get('_token'))) {
+            $request->request->has('cancel')
+                ? $this->conversations->cancelRetry($conversation)
+                : $this->conversations->retry($conversation);
+        }
+
+        return $this->backToConversation($conversation);
+    }
+
     /** The owner's answers to the questions in the agent's latest message, sent back as one chat message. */
     #[Route('/conversations/{id}/answers', name: 'conversation_answer', requirements: ['id' => '\d+'], methods: ['POST'])]
     public function answer(Conversation $conversation, Request $request): Response

@@ -31,6 +31,8 @@ final class ClaudeCodeRunner implements AgentRunner
         private readonly SkillMaterializer $skills,
         private readonly ToolSkillRegistry $toolSkills,
         private readonly EnvResolver $env,
+        #[Autowire('%kernel.logs_dir%')]
+        private readonly ?string $logsDir = null,
     ) {
     }
 
@@ -156,7 +158,12 @@ final class ClaudeCodeRunner implements AgentRunner
             }
             $onOutput(Process::OUT, "\n"); // a final line without trailing newline
 
-            return $this->parse($this->resultEvent($lines), $process->getErrorOutput(), $process->getExitCode(), $started);
+            $result = $this->parse($lines, $process->getErrorOutput(), $process->getExitCode(), $started);
+            if (RunStatus::Succeeded !== $result->status) {
+                $this->logFailure($context, $result, $lines, $process->getErrorOutput(), $process->getExitCode());
+            }
+
+            return $result;
         } catch (\Throwable $e) {
             return new RunResult(RunStatus::Failed, error: $e->getMessage(), durationMs: $this->elapsed($started));
         }
@@ -210,9 +217,12 @@ final class ClaudeCodeRunner implements AgentRunner
         return '';
     }
 
-    private function parse(string $stdout, string $stderr, ?int $exitCode, int $started): RunResult
+    /**
+     * @param list<string> $lines the stream-json events of the run
+     */
+    private function parse(array $lines, string $stderr, ?int $exitCode, int $started): RunResult
     {
-        $data = json_decode($stdout, true);
+        $data = json_decode($this->resultEvent($lines), true);
         if (!\is_array($data)) {
             return new RunResult(RunStatus::Failed, error: trim($stderr) ?: ('claude exited with code '.$exitCode.' and no JSON output'), durationMs: $this->elapsed($started));
         }
@@ -220,7 +230,8 @@ final class ClaudeCodeRunner implements AgentRunner
         $text = isset($data['result']) ? (string) $data['result'] : null;
         $failed = ($data['is_error'] ?? false) || 0 !== $exitCode;
         $status = !$failed ? RunStatus::Succeeded
-            : (preg_match('/usage limit|rate limit|quota|limit reached/i', (string) $text) ? RunStatus::Parked : RunStatus::Failed);
+            : ($this->hitUsageLimit($data, $lines) ? RunStatus::Parked : RunStatus::Failed);
+        $resetsAt = RunStatus::Parked === $status ? $this->limitResetsAt($lines) : null;
 
         return new RunResult(
             $status,
@@ -231,7 +242,55 @@ final class ClaudeCodeRunner implements AgentRunner
             inputTokens: $data['usage']['input_tokens'] ?? null,
             outputTokens: $data['usage']['output_tokens'] ?? null,
             durationMs: $data['duration_ms'] ?? $this->elapsed($started),
+            retryAfter: null === $resetsAt ? null : new \DateTimeImmutable('@'.$resetsAt),
         );
+    }
+
+    /**
+     * A subscription usage limit (5-hour, weekly, ...), recognised by the CLI's structured fields only:
+     * the wording changes between versions and matching it misreads ordinary failures.
+     *
+     * @param list<string> $lines
+     */
+    private function hitUsageLimit(array $result, array $lines): bool
+    {
+        if ('usage_limit_reached' === ($result['api_error'] ?? null)) {
+            return true;
+        }
+        foreach ($lines as $line) {
+            $event = json_decode($line, true);
+            if ('rate_limit_event' === ($event['type'] ?? null) && 'rejected' === ($event['rate_limit_info']['status'] ?? null)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * When every rejected window (5-hour, weekly, ...) has reset: the latest of their reset times, as a Unix timestamp.
+     *
+     * @param list<string> $lines
+     */
+    private function limitResetsAt(array $lines): ?int
+    {
+        $resets = [];
+        foreach ($lines as $line) {
+            $event = json_decode($line, true);
+            $info = 'rate_limit_event' === ($event['type'] ?? null) ? ($event['rate_limit_info'] ?? null) : null;
+            if (!\is_array($info) || 'rejected' !== ($info['status'] ?? null)) {
+                continue;
+            }
+            $resets[] = $info['resetsAt'] ?? null;
+            foreach ($info['unifiedWindows'] ?? [] as $window) {
+                if ('rejected' === ($window['status'] ?? null)) {
+                    $resets[] = $window['resetsAt'] ?? null;
+                }
+            }
+        }
+        $resets = array_filter($resets, 'is_int');
+
+        return $resets ? max($resets) : null;
     }
 
     private function workingDir(RunContext $context): string
@@ -243,6 +302,33 @@ final class ClaudeCodeRunner implements AgentRunner
         $custom || $this->skills->sync($context->agent, $dir);
 
         return $dir;
+    }
+
+    /**
+     * Keeps the raw CLI output of a failed run, so error shapes (usage limits, auth, crashes) can be studied and detected.
+     *
+     * @param list<string> $lines
+     */
+    private function logFailure(RunContext $context, RunResult $result, array $lines, string $stderr, ?int $exitCode): void
+    {
+        $entry = sprintf(
+            "=== %s agent=%d status=%s exit=%s\nerror: %s\n--- stdout (last 20 events)\n%s\n--- stderr\n%s\n\n",
+            date(\DATE_ATOM),
+            $context->agent->getId(),
+            $result->status->value,
+            $exitCode ?? 'null',
+            $result->error ?? '',
+            implode("\n", \array_slice($lines, -20)),
+            trim($stderr),
+        );
+        if (null === $this->logsDir) {
+            return;
+        }
+        try {
+            (new Filesystem())->appendToFile($this->logsDir.'/claude-runs.log', $entry);
+        } catch (\Throwable) {
+            // Logging must never break a run.
+        }
     }
 
     private function elapsed(int $started): int

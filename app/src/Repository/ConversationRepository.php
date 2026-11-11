@@ -52,20 +52,57 @@ class ConversationRepository extends ServiceEntityRepository
     }
 
     /**
-     * Atomically flips Idle -> Working. Returns false when another request got there first,
-     * so two quick posts can never queue two concurrent runs for one conversation.
+     * Atomically flips Idle or Parked -> Working (a new message to a parked conversation goes out straight away).
+     * Returns false when another request got there first, so two quick posts can never queue two concurrent runs for one conversation.
+     * The caller refreshes the entity afterwards.
      */
     public function claim(Conversation $conversation): bool
     {
-        return 1 === $this->createQueryBuilder('c')
+        return $this->flipToWorking($conversation, [ConversationStatus::Idle, ConversationStatus::Parked]);
+    }
+
+    /**
+     * Atomically flips Parked -> Working, for a retry; with $dueBy only once its resume time has come.
+     */
+    public function claimParked(Conversation $conversation, ?\DateTimeImmutable $dueBy = null): bool
+    {
+        return $this->flipToWorking($conversation, [ConversationStatus::Parked], $dueBy);
+    }
+
+    /**
+     * @return list<Conversation>
+     */
+    public function findDueForResume(\DateTimeImmutable $now): array
+    {
+        return $this->createQueryBuilder('c')
+            ->where('c.status = :parked')
+            ->andWhere('c.resumeAt <= :now')
+            ->setParameter('parked', ConversationStatus::Parked)
+            ->setParameter('now', $now)
+            ->orderBy('c.resumeAt', 'ASC')
+            ->getQuery()
+            ->getResult();
+    }
+
+    /**
+     * @param list<ConversationStatus> $from
+     */
+    private function flipToWorking(Conversation $conversation, array $from, ?\DateTimeImmutable $dueBy = null): bool
+    {
+        $qb = $this->createQueryBuilder('c')
             ->update()
             ->set('c.status', ':working')
+            ->set('c.resumeAt', 'NULL')
+            ->set('c.resumeNote', 'NULL')
             ->where('c.id = :id')
-            ->andWhere('c.status = :idle')
+            ->andWhere('c.status IN (:from)')
             ->setParameter('working', ConversationStatus::Working)
-            ->setParameter('idle', ConversationStatus::Idle)
-            ->setParameter('id', $conversation->getId())
-            ->getQuery()
-            ->execute();
+            ->setParameter('from', array_map(static fn (ConversationStatus $s) => $s->value, $from))
+            ->setParameter('id', $conversation->getId());
+        if (null !== $dueBy) {
+            $qb->andWhere('c.resumeAt <= :due')->setParameter('due', $dueBy);
+        }
+
+        return 1 === $qb->getQuery()->execute();
     }
 }

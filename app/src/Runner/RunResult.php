@@ -13,6 +13,8 @@ final readonly class RunResult
         public ?int $inputTokens = null,
         public ?int $outputTokens = null,
         public int $durationMs = 0,
+        /** For a parked run: when the limit lifts, if the harness said. */
+        public ?\DateTimeImmutable $retryAfter = null,
     ) {
     }
 }

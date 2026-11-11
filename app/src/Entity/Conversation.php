@@ -48,6 +48,18 @@ class Conversation
     #[ORM\Column(nullable: true)]
     private ?\DateTimeImmutable $heartbeatAt = null;
 
+    /** While parked: when the pending message is retried automatically. */
+    #[ORM\Column(nullable: true)]
+    private ?\DateTimeImmutable $resumeAt = null;
+
+    /** While parked: why, for the owner (e.g. the harness's limit message). */
+    #[ORM\Column(length: 255, nullable: true)]
+    private ?string $resumeNote = null;
+
+    /** Consecutive parks without a known reset time, for backing off. */
+    #[ORM\Column(options: ['default' => 0])]
+    private int $parkCount = 0;
+
     /**
      * What the agent has been doing during the current run (newest last), for display while it works.
      *
@@ -120,6 +132,44 @@ class Conversation
         $this->activity = [];
 
         return $this;
+    }
+
+    /**
+     * Puts the pending message off until $resumeAt. The message stays last in the thread, so the retry answers it.
+     */
+    public function park(\DateTimeImmutable $resumeAt, string $note): static
+    {
+        $this->endRun();
+        $this->status = ConversationStatus::Parked;
+        $this->resumeAt = $resumeAt;
+        $this->resumeNote = mb_strimwidth($note, 0, 255, '…');
+        ++$this->parkCount;
+
+        return $this;
+    }
+
+    /** Forgets a park (the run is retried, cancelled, or got through). */
+    public function unpark(): static
+    {
+        $this->resumeAt = $this->resumeNote = null;
+        $this->parkCount = 0;
+
+        return $this;
+    }
+
+    public function getResumeAt(): ?\DateTimeImmutable
+    {
+        return $this->resumeAt;
+    }
+
+    public function getResumeNote(): ?string
+    {
+        return $this->resumeNote;
+    }
+
+    public function getParkCount(): int
+    {
+        return $this->parkCount;
     }
 
     public function heartbeat(): static

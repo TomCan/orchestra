@@ -3,6 +3,7 @@
 namespace App;
 
 use App\Message\BackupDatabase;
+use App\Message\ResumeParkedConversations;
 use Symfony\Component\Scheduler\Attribute\AsSchedule;
 use Symfony\Component\Scheduler\RecurringMessage;
 use Symfony\Component\Scheduler\Schedule as SymfonySchedule;
@@ -24,6 +25,7 @@ class Schedule implements ScheduleProviderInterface
             ->processOnlyLastMissedRun(true) // ensure only last missed task is run
 
             ->add(RecurringMessage::every('1 hour', new BackupDatabase()))
+            ->add(RecurringMessage::every('1 minute', new ResumeParkedConversations()))
 
             // add your own tasks here
             // see https://symfony.com/doc/current/scheduler.html#attaching-recurring-messages-to-a-schedule

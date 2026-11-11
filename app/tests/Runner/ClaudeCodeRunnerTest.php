@@ -155,4 +155,76 @@ final class ClaudeCodeRunnerTest extends TestCase
         self::assertSame('s-1', $result->sessionId);
         self::assertSame(0.5, $result->costUsd);
     }
+
+    /**
+     * @return iterable<string, array{list<string>, RunStatus}>
+     */
+    public static function failedRuns(): iterable
+    {
+        $limit = static fn (string $window, string $text) => [
+            '{"type":"rate_limit_event","rate_limit_info":{"status":"rejected","resetsAt":1794352200,"rateLimitType":"'.$window.'","unifiedWindows":{"'.$window.'":{"utilization":1,"resetsAt":1794352200,"status":"rejected"}}}}',
+            '{"type":"result","is_error":true,"subtype":"success","api_error_status":429,"api_error":"usage_limit_reached","terminal_reason":"api_error","result":"'.$text.'","session_id":"s-1"}',
+        ];
+
+        // As captured from Claude Code 2.1.322 on a Pro subscription.
+        yield '5-hour limit' => [$limit('five_hour', "You've hit your 5-hour limit · resets 12:10am (Europe/Brussels)"), RunStatus::Parked];
+        yield 'weekly limit, other wording' => [$limit('seven_day', 'Weekly allowance used up · back on Thu'), RunStatus::Parked];
+        yield 'rejected rate limit event only' => [[$limit('five_hour', 'x')[0], '{"type":"result","is_error":true,"result":"Stopped","session_id":"s-1"}'], RunStatus::Parked];
+        yield 'limit wording alone' => [['{"type":"result","is_error":true,"result":"Could not finish: the API hit a rate limit and quota checks failed","session_id":"s-1"}'], RunStatus::Failed];
+        yield 'other API error' => [['{"type":"result","is_error":true,"api_error_status":500,"api_error":"api_error","result":"Internal server error","session_id":"s-1"}'], RunStatus::Failed];
+        yield 'allowed rate limit event' => [['{"type":"rate_limit_event","rate_limit_info":{"status":"allowed"}}', '{"type":"result","is_error":true,"result":"Tool crashed","session_id":"s-1"}'], RunStatus::Failed];
+    }
+
+    /**
+     * @param list<string> $events
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('failedRuns')]
+    public function testTellsUsageLimitsFromOtherFailures(array $events, RunStatus $expected): void
+    {
+        $result = $this->runFakeClaude($events, 1);
+
+        self::assertSame($expected, $result->status);
+        self::assertNull($result->output);
+        self::assertNotEmpty($result->error);
+    }
+
+    public function testAParkedRunRetriesOnceEveryRejectedWindowHasReset(): void
+    {
+        $result = $this->runFakeClaude([
+            '{"type":"rate_limit_event","rate_limit_info":{"status":"rejected","resetsAt":1794352200,"rateLimitType":"five_hour","unifiedWindows":{"five_hour":{"resetsAt":1794352200,"status":"rejected"},"seven_day":{"resetsAt":1794783600,"status":"rejected"},"opus":{"resetsAt":1794999999,"status":"allowed"}}}}',
+            '{"type":"result","is_error":true,"api_error":"usage_limit_reached","result":"Limit","session_id":"s-1"}',
+        ], 1);
+
+        self::assertSame(RunStatus::Parked, $result->status);
+        self::assertSame(1794783600, $result->retryAfter?->getTimestamp(), 'the weekly window resets last; an allowed window does not count');
+        self::assertNull($this->runFakeClaude(['{"type":"result","is_error":true,"api_error":"usage_limit_reached","result":"Limit"}'], 1)->retryAfter);
+    }
+
+    /**
+     * Runs the runner against a stand-in `claude` that prints the given stream-json events.
+     *
+     * @param list<string> $events
+     */
+    private function runFakeClaude(array $events, int $exitCode): \App\Runner\RunResult
+    {
+        $bin = sys_get_temp_dir().'/fake-claude-'.uniqid();
+        mkdir($bin);
+        file_put_contents($bin.'/events', implode("\n", $events)."\n");
+        file_put_contents($bin.'/claude', "#!/bin/sh\ncat >/dev/null\ncat '$bin/events'\nexit $exitCode\n");
+        chmod($bin.'/claude', 0o755);
+        $path = getenv('PATH');
+        putenv('PATH='.$bin.':'.$path);
+
+        try {
+            $agent = (new Agent(new Company()))->setAdapter('claude_code');
+            (new \ReflectionProperty($agent, 'id'))->setValue($agent, 7);
+            $runner = new ClaudeCodeRunner(new RunTokenManager('secret'), 'http://localhost:9000', sys_get_temp_dir(), new PermissionPolicy(\dirname(__DIR__, 2).'/config/permissions'), $this->createStub(\App\Skill\SkillMaterializer::class), new \App\Skill\ToolSkillRegistry([]), new \App\Inference\EnvResolver());
+
+            return $runner->run(new RunContext($agent, 'sys', 'Do it'));
+        } finally {
+            putenv('PATH='.$path);
+            array_map('unlink', [$bin.'/claude', $bin.'/events']);
+            rmdir($bin);
+        }
+    }
 }
