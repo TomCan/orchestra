@@ -13,6 +13,7 @@ use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInt
 final class CurrentAgent
 {
     private ?Agent $declared = null;
+    private ?int $declaredConversation = null;
 
     public function __construct(
         private readonly TokenStorageInterface $tokens,
@@ -30,6 +31,19 @@ final class CurrentAgent
         return $user instanceof AgentUser ? $this->agents->find($user->agentId) : null;
     }
 
+    /**
+     * The conversation the current run belongs to, when known (a run token issued for one, or a native run).
+     */
+    public function conversationId(): ?int
+    {
+        if (null !== $this->declared) {
+            return $this->declaredConversation;
+        }
+        $user = $this->tokens->getToken()?->getUser();
+
+        return $user instanceof AgentUser ? $user->conversationId : null;
+    }
+
     public function require(): Agent
     {
         return $this->get() ?? throw new \LogicException('This tool can only be used by an agent.');
@@ -42,14 +56,15 @@ final class CurrentAgent
      *
      * @return T
      */
-    public function runAs(Agent $agent, \Closure $work): mixed
+    public function runAs(Agent $agent, \Closure $work, ?int $conversationId = null): mixed
     {
-        $previous = $this->declared;
+        $previous = [$this->declared, $this->declaredConversation];
         $this->declared = $agent;
+        $this->declaredConversation = $conversationId;
         try {
             return $work();
         } finally {
-            $this->declared = $previous;
+            [$this->declared, $this->declaredConversation] = $previous;
         }
     }
 }

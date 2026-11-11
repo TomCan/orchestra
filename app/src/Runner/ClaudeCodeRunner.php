@@ -72,7 +72,7 @@ final class ClaudeCodeRunner implements AgentRunner
         $servers = [self::MCP_SERVER => [
             'type' => 'http',
             'url' => rtrim($this->publicUrl, '/').'/mcp',
-            'headers' => ['Authorization' => 'Bearer '.$this->tokens->issue((int) $context->agent->getId(), self::TIMEOUT_SECONDS + 300)],
+            'headers' => ['Authorization' => 'Bearer '.$this->tokens->issue((int) $context->agent->getId(), self::TIMEOUT_SECONDS + 300, $context->conversationId)],
         ]];
 
         // Passed inline (not written into the working directory) so the agent cannot edit its own permissions.

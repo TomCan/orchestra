@@ -90,7 +90,7 @@ final class SymfonyAiRunner implements AgentRunner
                 );
 
                 return [$execution->getContent(), $execution->getMetadata()->get('token_usage')];
-            });
+            }, $context->conversationId);
 
             return new RunResult(
                 RunStatus::Succeeded,

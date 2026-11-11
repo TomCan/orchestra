@@ -13,6 +13,7 @@ final readonly class RunContext
      * @param list<ConversationMessage>                           $history  earlier turns of the conversation (without the current prompt), for harnesses that cannot resume
      * @param string|null                                         $sessionId harness session of an earlier turn, for harnesses that can resume
      * @param Project|null                                        $project   adds that project's permission overrides, when the run is about one project
+     * @param int|null                                            $conversationId the conversation this run answers, so tools can refer to it
      */
     public function __construct(
         public Agent $agent,
@@ -22,6 +23,7 @@ final readonly class RunContext
         public array $history = [],
         public ?string $sessionId = null,
         public ?Project $project = null,
+        public ?int $conversationId = null,
     ) {
     }
 

@@ -3,6 +3,7 @@
 namespace App;
 
 use App\Message\BackupDatabase;
+use App\Message\DispatchDueWakeups;
 use App\Message\ResumeParkedConversations;
 use Symfony\Component\Scheduler\Attribute\AsSchedule;
 use Symfony\Component\Scheduler\RecurringMessage;
@@ -26,6 +27,7 @@ class Schedule implements ScheduleProviderInterface
 
             ->add(RecurringMessage::every('1 hour', new BackupDatabase()))
             ->add(RecurringMessage::every('1 minute', new ResumeParkedConversations()))
+            ->add(RecurringMessage::every('1 minute', new DispatchDueWakeups()))
 
             // add your own tasks here
             // see https://symfony.com/doc/current/scheduler.html#attaching-recurring-messages-to-a-schedule

@@ -71,6 +71,7 @@ final class RunConversationTurnHandler
                 array_values(array_filter($messages, static fn ($m) => !\in_array($m->getRole(), [MessageRole::Notice, MessageRole::Artifact], true))),
                 $conversation->getSessionId(),
                 $conversation->getTask()?->getProject(),
+                $conversation->getId(),
             ));
         } catch (\Throwable $e) {
             $result = null;

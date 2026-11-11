@@ -30,12 +30,15 @@ final class RunTokenAuthenticator extends AbstractAuthenticator
     {
         $header = (string) $request->headers->get('Authorization');
         $token = str_starts_with($header, 'Bearer ') ? substr($header, 7) : '';
-        $agentId = '' === $token ? null : $this->tokens->verify($token);
-        if (null === $agentId || null === $this->agents->find($agentId)) {
+        $claims = '' === $token ? null : $this->tokens->claims($token);
+        if (null === $claims || null === $this->agents->find($claims['agent'])) {
             throw new AuthenticationException('Invalid or expired run token.');
         }
 
-        return new SelfValidatingPassport(new UserBadge((string) $agentId, static fn (string $id) => new AgentUser((int) $id)));
+        return new SelfValidatingPassport(new UserBadge(
+            (string) $claims['agent'],
+            static fn (string $id) => new AgentUser((int) $id, $claims['conversation']),
+        ));
     }
 
     public function onAuthenticationSuccess(Request $request, TokenInterface $token, string $firewallName): ?Response

@@ -55,7 +55,7 @@ One application layer (use-case services like `AddComment`, `ChangeStatus`, `Cre
 - **Artifact / Deliverable**: file attached to a task (path in storage, mime, produced by run). A task type may require named deliverables before `done`.
 - **Run**: one invocation of an agent: task, trigger reason, status (`queued|running|succeeded|failed|cancelled|parked`), harness session id (for resume), started/ended, tokens, cost, exit info.
 - **RunEvent**: append-only stream (message, tool call, tool result, status) powering the live view; raw harness log also kept on disk.
-- **Wakeup**: queued intent (agent, task, reason, coalescing key).
+- **Wakeup** (built, D23): a one-shot reminder an agent sets for itself: agent, optional conversation (and its task), UTC `runAt`, message, status (`pending|fired|cancelled|failed`), attempts. Polled by the Scheduler each minute and delivered as a normal conversation turn (`say()` into the target conversation, or `start()` for a new one). It is *not* the coalesced "queued intent" sketched earlier: assignment, unblock and similar triggers still go straight through `Conversations`, and coalescing is not needed yet.
 - **ActivityLog**: who did what, for audit.
 - **Direct message** (agent→agent): modelled as a comment on a lightweight "conversation" task (kind=`chat`) so there is a single coordination primitive. Tasks are the bus.
 
@@ -75,7 +75,7 @@ Workflow = per project (or global in v1) set of **transitions with side effects*
 Use Symfony **Workflow** component for the state machine, with event listeners dispatching `WakeAgent` Messenger messages. Default is one generic workflow; companies may define extra rules as data ("when a task in project P reaches `in_review`, assign to role R"; "when done, create follow-up task for role Y"), so pipelines (content → QA → publish) or review loops (dev → reviewer) are configuration.
 
 ## Run lifecycle (heartbeat)
-1. Trigger (assignment, status change, comment with wake, unblock, timer, manual) → `Wakeup` row, coalesced per (agent, task).
+1. Trigger (assignment, status change, comment with wake, unblock, timer, manual) → a conversation turn. Today the triggers are: owner message, task briefing, unblock, parked-conversation retry and the agent's own scheduled `Wakeup` (timer). Coalescing per (agent, task) is not built.
 2. Messenger handler `ExecuteRun`: **atomic checkout** (`UPDATE task SET checked_out_by_run=? WHERE id=? AND checked_out_by_run IS NULL`); agent-level concurrency 1.
 3. Build context: agent instructions + task + parent chain + documents + recent comments + blockers + "what changed since last run".
 4. Mint run token (random, hashed in DB, TTL, scoped to agent+run+task).
@@ -85,7 +85,7 @@ Use Symfony **Workflow** component for the state machine, with event listeners d
 
 ## MCP tool surface (server `agent`, HTTP, bearer = run token)
 Read: `whoami`, `get_task`, `list_my_tasks`, `list_tasks`, `get_document`, `list_agents` (org chart).
-Write: `add_comment`, `update_status`, `create_task` / `create_subtask`, `assign_task`, `add_blocker`, `save_document`, `attach_artifact`, `request_hire`, `request_approval`, `wake_agent`.
+Write: `add_comment`, `update_status`, `create_task` / `create_subtask`, `assign_task`, `add_blocker`, `save_document`, `attach_artifact`, `request_hire`, `request_approval`, `schedule_wakeup` / `list_wakeups` / `cancel_wakeup` (built; replaces the sketched `wake_agent`, which is only the agent itself, one-shot, see D23).
 Prompts: a `heartbeat` prompt that explains the protocol to harnesses. Resources: `task://{key}`, `doc://{task}/{name}`.
 Every call is authorized against the calling agent's capabilities and logged to ActivityLog/RunEvent. A second server `board` (human/admin) is possible later.
 
@@ -93,10 +93,10 @@ Every call is authorized against the calling agent's capabilities and logged to 
 Pages: board (kanban per project), task detail (description, relations, docs, artifacts, comment thread, live run panel), agents (org chart, hire form, instructions editor, run history), approvals inbox, activity feed. Live run output via Turbo Streams polling first, Mercure later.
 
 ## Console commands (also v1 interface)
-`app:agent:hire`, `app:task:create`, `app:task:assign`, `app:run:wake`, `messenger:consume runs`, `app:heartbeat` (Scheduler).
+`app:agent:hire`, `app:task:create`, `app:task:assign`, `app:run:wake`, `messenger:consume runs scheduler_default` (run worker plus Scheduler: backups, parked-conversation retries, due wake-ups), `app:heartbeat` (Scheduler).
 
 ## Wake rules (mention policy)
-Assignment, status change on an assigned task, unblock, comment on a task you own, and explicit `wake_agent` wake an agent. An @-mention wakes only if the mentioning agent has `can-wake` (avoids loops); a global per-task run cap prevents ping-pong.
+Assignment, status change on an assigned task, unblock, comment on a task you own, and explicit `wake_agent` wake an agent. An agent scheduling its own wake-up (D23) is allowed to everyone, as it only wakes itself. An @-mention wakes only if the mentioning agent has `can-wake` (avoids loops); a global per-task run cap prevents ping-pong.
 
 ## Suggested structure
 ```
