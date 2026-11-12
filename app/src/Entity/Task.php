@@ -162,6 +162,18 @@ class Task
         return $this;
     }
 
+    /** Whether the given task is this task's parent, or a parent of that parent, and so on. */
+    public function isPartOf(Task $other): bool
+    {
+        for ($task = $this->parent; null !== $task; $task = $task->parent) {
+            if ($task === $other) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /**
      * @return Collection<int, Task>
      */

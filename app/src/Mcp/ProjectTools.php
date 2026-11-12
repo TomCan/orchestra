@@ -77,6 +77,12 @@ final class ProjectTools
         return ToolErrors::run(fn () => $this->board->removeTaskBlocker($id, $blockerId));
     }
 
+    #[McpTool(name: 'set_task_parent', description: 'Move a task under another parent task, or detach it from its parent by omitting parentId. Both must be in the same project; a task cannot become part of itself or of its own subtasks.')]
+    public function setTaskParent(int $id, ?int $parentId = null): string
+    {
+        return ToolErrors::run(fn () => $this->board->setTaskParent($id, $parentId));
+    }
+
     #[McpTool(name: 'set_task_status', description: 'Set the status of a task: new, backlog, todo, in_progress, done or cancelled.')]
     public function setTaskStatus(int $id, string $status): string
     {

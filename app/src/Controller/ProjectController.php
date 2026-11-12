@@ -126,6 +126,11 @@ final class ProjectController extends AbstractController
                 $task->getProject()->getTasks()->toArray(),
                 static fn (Task $t) => $t !== $task && $t->getStatus()->isOpen() && !$task->getBlockedBy()->contains($t) && !$t->dependsOn($task),
             )),
+            // tasks of the project this one could become a part of without making a loop
+            'parent_choices' => array_values(array_filter(
+                $task->getProject()->getTasks()->toArray(),
+                static fn (Task $t) => $t !== $task && $t !== $task->getParent() && !$t->isPartOf($task),
+            )),
             'conversation' => $conversation,
             'form' => $conversation && TaskStatus::Cancelled !== $task->getStatus() ? $this->createForm(ChatMessageType::class, null, ['action' => $this->generateUrl('conversation_say', ['id' => $conversation->getId()])]) : null,
         ]);
@@ -183,6 +188,21 @@ final class ProjectController extends AbstractController
             }
         }
         $this->tasks->assign($task, $assignee);
+
+        return $this->redirectToRoute('task_show', ['id' => $task->getId()]);
+    }
+
+    #[Route('/tasks/{id}/parent', name: 'task_parent_set', requirements: ['id' => '\d+'], methods: ['POST'])]
+    public function setParent(Task $task, Request $request): Response
+    {
+        $this->checkSidebarToken($task, $request);
+        $parentId = $request->request->getInt('parent');
+        $parent = $parentId ? ($this->em->getRepository(Task::class)->find($parentId) ?? throw $this->createNotFoundException()) : null;
+        try {
+            $this->tasks->setParent($task, $parent);
+        } catch (\InvalidArgumentException $e) {
+            $this->addFlash('error', $e->getMessage());
+        }
 
         return $this->redirectToRoute('task_show', ['id' => $task->getId()]);
     }

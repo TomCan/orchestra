@@ -16,6 +16,7 @@ use Symfony\AI\Agent\Toolbox\Attribute\AsTool;
 #[AsTool('assign_task', 'Assign a task to an agent, or unassign it by omitting assigneeId. Assigning a task in todo/in_progress starts the assignee on it. Humans (see list_agents, "human": true) can be assigned work too: it waits in their inbox and nothing starts. Decide first whether you need to hear back. If you do, make the task that needs the result wait for it with add_task_blocker; it then starts as soon as the human marks this task done. If you do not, you are done.', method: 'assignTask')]
 #[AsTool('add_task_blocker', 'Make a task wait for another one: task id cannot start until blocker blockerId is done. When the blocker is done, the waiting task moves to todo and its assignee is started, or told if already working on it. Use this to hear back from a human task.', method: 'addTaskBlocker')]
 #[AsTool('remove_task_blocker', 'Stop a task from waiting for a blocker (for example because the blocker was cancelled).', method: 'removeTaskBlocker')]
+#[AsTool('set_task_parent', 'Move a task under another parent task, or detach it from its parent by omitting parentId. Both must be in the same project; a task cannot become part of itself or of its own subtasks.', method: 'setTaskParent')]
 #[AsTool('set_task_status', 'Set the status of a task: new, backlog, todo, in_progress, done or cancelled.', method: 'setTaskStatus')]
 final class ProjectTools
 {
@@ -118,6 +119,15 @@ final class ProjectTools
     public function removeTaskBlocker(int $id, int $blockerId): string
     {
         return ToolErrors::run(fn () => $this->board->removeTaskBlocker($id, $blockerId));
+    }
+
+    /**
+     * @param int      $id       task id
+     * @param int|null $parentId new parent task; omit to detach the task from its parent
+     */
+    public function setTaskParent(int $id, ?int $parentId = null): string
+    {
+        return ToolErrors::run(fn () => $this->board->setTaskParent($id, $parentId));
     }
 
     /**

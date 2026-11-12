@@ -62,6 +62,38 @@ final class ProjectBoardTest extends KernelTestCase
         self::assertSame(0, json_decode($this->board->listProjects(), true)[0]['openTasks']);
     }
 
+    public function testTaskCanBeMovedAndDetached(): void
+    {
+        $project = json_decode($this->board->createProject('Launch'), true);
+        $a = json_decode($this->board->createTask($project['id'], 'A'), true);
+        $b = json_decode($this->board->createTask($project['id'], 'B'), true);
+        $child = json_decode($this->board->createTask($project['id'], 'Child', parentId: $a['id']), true);
+        self::assertSame($a['id'], $child['parentId']);
+
+        $child = json_decode($this->board->setTaskParent($child['id'], $b['id']), true);
+        self::assertSame($b['id'], $child['parentId']);
+
+        $child = json_decode($this->board->setTaskParent($child['id'], null), true);
+        self::assertNull($child['parentId']);
+    }
+
+    public function testParentCannotMakeALoop(): void
+    {
+        $project = json_decode($this->board->createProject('Launch'), true);
+        $a = json_decode($this->board->createTask($project['id'], 'A'), true);
+        $b = json_decode($this->board->createTask($project['id'], 'B', parentId: $a['id']), true);
+
+        foreach ([$b['id'], $a['id']] as $parentId) {
+            try {
+                $this->board->setTaskParent($a['id'], $parentId);
+                self::fail('Expected a loop to be rejected.');
+            } catch (\InvalidArgumentException $e) {
+                self::assertStringContainsString('loop', $e->getMessage());
+            }
+        }
+        self::assertNull(json_decode($this->board->getTask($a['id']), true)['parentId']);
+    }
+
     public function testProjectKeysAndTaskNumbers(): void
     {
         $launch = json_decode($this->board->createProject('Launch'), true);

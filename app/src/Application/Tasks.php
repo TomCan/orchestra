@@ -60,6 +60,24 @@ final class Tasks
         $this->save($task->setAssignee($assignee));
     }
 
+    /**
+     * Makes $task a part of $parent, or a top-level task again when $parent is null. The parent must be in the same
+     * project, and a task cannot become part of itself or of one of its own subtasks.
+     */
+    public function setParent(Task $task, ?Task $parent): void
+    {
+        if (null !== $parent) {
+            if ($parent->getProject() !== $task->getProject()) {
+                throw new \InvalidArgumentException(sprintf('Task %s is in another project than task %s, so it cannot be its parent.', $parent->getKey(), $task->getKey()));
+            }
+            if ($parent === $task || $parent->isPartOf($task)) {
+                throw new \InvalidArgumentException(sprintf('Task %s cannot be a part of task %s: that would make a loop.', $task->getKey(), $parent->getKey()));
+            }
+        }
+        $task->setParent($parent)->touch();
+        $this->em->flush();
+    }
+
     public function setStatus(Task $task, TaskStatus $status): void
     {
         $this->save($task->setStatus($status));

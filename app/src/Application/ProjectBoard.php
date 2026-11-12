@@ -141,6 +141,15 @@ final class ProjectBoard
         return $this->json($this->taskData($task, true));
     }
 
+    /** Null makes the task a top-level task again. */
+    public function setTaskParent(int $id, ?int $parentId): string
+    {
+        $task = $this->task($id);
+        $this->useCases->setParent($task, null === $parentId ? null : $this->task($parentId));
+
+        return $this->json($this->taskData($task, true));
+    }
+
     public function setTaskStatus(int $id, string $status): string
     {
         $task = $this->task($id);
