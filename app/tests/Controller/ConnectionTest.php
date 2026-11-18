@@ -53,6 +53,32 @@ final class ConnectionTest extends WebTestCase
         self::assertNull($this->em->getRepository(Connection::class)->findOneBy([]));
     }
 
+    public function testClaudeCodeConnectionHasOnlyVariablesAndIsOfferedToClaudeCodeAgentsOnly(): void
+    {
+        $crawler = $this->client->request('GET', '/connections/new?harness=claude_code');
+        self::assertResponseIsSuccessful();
+        self::assertCount(0, $crawler->filter('#connection_baseUrl'), 'no endpoint settings for a local harness');
+
+        $this->client->submitForm('Save', ['connection[name]' => 'Acme login', 'connection[variables]' => "CLAUDE_CONFIG_DIR=/srv/acme\n# comment"]);
+        $connection = $this->em->getRepository(Connection::class)->findOneBy([]);
+        self::assertSame('claude_code', $connection->getHarness());
+        self::assertSame(['CLAUDE_CONFIG_DIR' => '/srv/acme'], $connection->variableMap());
+
+        $crawler = $this->client->request('GET', '/agents/new/claude_code');
+        self::assertCount(1, $crawler->filter('#agent_adapterConfig_connection option[value="'.$connection->getId().'"]'));
+        self::assertStringContainsString('your own Claude login', $crawler->filter('#agent_adapterConfig_connection option')->first()->text());
+        $crawler = $this->client->request('GET', '/agents/new/symfony_ai');
+        self::assertCount(0, $crawler->filter('#agent_adapterConfig_connection option[value="'.$connection->getId().'"]'));
+    }
+
+    public function testRejectsMalformedVariableLines(): void
+    {
+        $this->client->request('GET', '/connections/new?harness=claude_code');
+        $this->client->submitForm('Save', ['connection[name]' => 'X', 'connection[variables]' => '1BAD=x']);
+
+        self::assertResponseStatusCodeSame(422);
+    }
+
     public function testAgentFormOffersConnectionsAndDeleteIsBlockedWhileInUse(): void
     {
         $company = $this->em->getRepository(Company::class)->findOneBy([]);
@@ -77,6 +103,16 @@ final class ConnectionTest extends WebTestCase
 
 final class EnvResolverTest extends TestCase
 {
+    public function testResolvesDefinitionsInOrderWithExplicitVariablesWinning(): void
+    {
+        $_SERVER['ORCH_T_HOME'] = '/home/x';
+
+        self::assertSame(
+            ['DIR' => '/home/x/.claude', 'CFG' => '/home/x/.claude/cfg', 'KEY' => 'project'],
+            (new EnvResolver())->resolveAll(['DIR' => '${ORCH_T_HOME}/.claude', 'CFG' => '${DIR}/cfg', 'KEY' => 'own'], ['KEY' => 'project']),
+        );
+    }
+
     public function testExplicitVariablesBeatTheEnvironment(): void
     {
         $_SERVER['ORCH_T_KEY'] = 'from-env';

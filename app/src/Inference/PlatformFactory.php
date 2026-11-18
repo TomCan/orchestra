@@ -7,7 +7,7 @@ use Symfony\AI\Platform\PlatformInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 /**
- * Builds a Symfony AI platform for a connection: resolves its variables, then lets the connection's platform type
+ * Builds a Symfony AI platform for a connection: resolves its variables and `${VAR}` references, then lets the connection's platform type
  * (see PlatformType) do the rest.
  */
 final class PlatformFactory
@@ -27,6 +27,8 @@ final class PlatformFactory
     public function create(Connection $connection, array $variables = []): PlatformInterface
     {
         $type = $this->types->get($connection->getType());
+        // The connection's own variables are usable in its settings; explicit ones (e.g. a project's) still win.
+        $variables = $this->env->resolveAll($connection->variableMap(), $variables) + $variables;
 
         $headers = [];
         foreach ($connection->headerMap() as $name => $value) {

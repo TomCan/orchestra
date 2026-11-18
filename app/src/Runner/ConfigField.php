@@ -19,6 +19,8 @@ final readonly class ConfigField
         public string|int|null $default = null,
         public array $choices = [],
         public ?string $help = null,
+        /** For an optional 'choice': the label of the empty option (none when null). */
+        public ?string $placeholder = null,
     ) {
     }
 }

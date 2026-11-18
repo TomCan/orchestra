@@ -131,7 +131,7 @@ final class SymfonyAiRunnerTest extends TestCase
             return new MockResponse(json_encode(['choices' => [['index' => 0, 'finish_reason' => 'stop', 'message' => ['role' => 'assistant', 'content' => 'Hello from HF']]], 'usage' => ['prompt_tokens' => 3, 'completion_tokens' => 4, 'total_tokens' => 7]]), ['response_headers' => ['content-type' => 'application/json']]);
         });
         $connection = (new Connection(new Company()))->setName('HF')->setBaseUrl('https://router.huggingface.co/v1')
-            ->setApiKey('${TEST_HF_KEY}')->setHeaders('X-Project: video');
+            ->setVariables("# the connection's own variables feed its settings\nHF_KEY=\${TEST_HF_KEY}")->setApiKey('${HF_KEY}')->setHeaders('X-Project: video');
         $repository = $this->createStub(ConnectionRepository::class);
         $repository->method('find')->willReturn($connection);
         $runner = new SymfonyAiRunner(new ServiceLocator([]), $this->currentAgent(), $repository, new PlatformFactory(new EnvResolver(), $http, new \App\Inference\PlatformTypes([new \App\Inference\OpenAiCompatiblePlatformType()])), new \App\Skill\ToolboxFactory([], new \App\Skill\ToolSkillRegistry([]), new EnvResolver()));
@@ -197,6 +197,20 @@ final class SymfonyAiRunnerTest extends TestCase
 
         self::assertSame(RunStatus::Failed, $result->status);
         self::assertStringContainsString('${NOPE_NOT_SET}', (string) $result->error);
+    }
+
+    public function testRefusesAConnectionOfAnotherHarness(): void
+    {
+        $connection = (new Connection(new Company()))->setName('Claude login')->setHarness('claude_code');
+        $repository = $this->createStub(ConnectionRepository::class);
+        $repository->method('find')->willReturn($connection);
+        $runner = new SymfonyAiRunner(new ServiceLocator([]), $this->currentAgent(), $repository, $this->factory(), new \App\Skill\ToolboxFactory([], new \App\Skill\ToolSkillRegistry([]), new EnvResolver()));
+        $agent = (new Agent(new Company()))->setAdapter('symfony_ai')->setAdapterConfig(['connection' => '1', 'model' => 'm']);
+
+        $result = $runner->run(new RunContext($agent, '', 'Hi'));
+
+        self::assertSame(RunStatus::Failed, $result->status);
+        self::assertStringContainsString('for another harness', (string) $result->error);
     }
 
     private function factory(): PlatformFactory

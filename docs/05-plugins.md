@@ -73,6 +73,7 @@ Extension ports a code plugin can implement:
 | Port | Contributes |
 |---|---|
 | `App\Runner\AgentRunner` (`app.agent_runner`) | a harness |
+| `App\Runner\UsesConnections` (extends `AgentRunner`) | a harness whose agents pick a connection (its variables, see D24) |
 | `App\Inference\PlatformType` (`app.platform_type`) | a kind of inference service |
 | `App\Inference\PresetProvider` | connection presets |
 | `App\Agent\AgentTemplateProvider` | agent templates |

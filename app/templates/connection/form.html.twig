@@ -4,6 +4,7 @@
 
 {% block body %}
     <h1>{{ title }}</h1>
+    {% if runner %}<p class="muted">{{ runner.label }}: {{ runner.connectionHelp }}</p>{% endif %}
     {% if presets is not empty %}
         <div class="card">
             <strong>Start from a preset</strong>

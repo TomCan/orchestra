@@ -8,6 +8,8 @@ use App\Inference\PresetRegistry;
 use App\Repository\AgentRepository;
 use App\Repository\CompanyRepository;
 use App\Repository\ConnectionRepository;
+use App\Runner\RunnerRegistry;
+use App\Runner\UsesConnections;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\Form\Extension\Core\Type\FormType;
@@ -25,6 +27,7 @@ final class ConnectionController extends AbstractController
         private readonly AgentRepository $agents,
         private readonly EntityManagerInterface $em,
         private readonly PresetRegistry $presets,
+        private readonly RunnerRegistry $runners,
     ) {
     }
 
@@ -42,15 +45,18 @@ final class ConnectionController extends AbstractController
             $usage[$connection->getId()] = $this->agentsUsing($connection);
         }
 
-        return $this->render('connection/index.html.twig', ['connections' => $connections, 'usage' => $usage, 'presets' => $this->presets->all()]);
+        return $this->render('connection/index.html.twig', ['connections' => $connections, 'usage' => $usage, 'harnesses' => $this->harnesses()]);
     }
 
     #[Route('/new', name: 'connection_new')]
     public function new(Request $request): Response
     {
         $company = $this->companies->current() ?? throw $this->createNotFoundException();
-        $connection = new Connection($company);
-        $preset = $this->presets->get($request->query->getString('preset'));
+        $harness = $request->query->getString('harness', Connection::SYMFONY_AI);
+        $runner = $this->harnesses()[$harness] ?? throw $this->createNotFoundException(sprintf('No harness "%s" that uses connections.', $harness));
+        $connection = (new Connection($company))->setHarness($harness);
+        // Presets describe inference services, so they only apply to the endpoint settings.
+        $preset = $connection->hasEndpoint() ? $this->presets->get($request->query->getString('preset')) : null;
         if ($preset) {
             $connection->setPreset($preset->key)->setType($preset->type)->setName($preset->label)->setBaseUrl($preset->baseUrl)
                 ->setApiKey($preset->apiKeyVariable ? '${'.$preset->apiKeyVariable.'}' : null)
@@ -66,7 +72,13 @@ final class ConnectionController extends AbstractController
             return $this->redirectToRoute('connection_index');
         }
 
-        return $this->render('connection/form.html.twig', ['form' => $form, 'title' => 'New connection', 'presets' => $preset ? [] : $this->presets->all(), 'preset' => $preset]);
+        return $this->render('connection/form.html.twig', [
+            'form' => $form,
+            'title' => 'New '.$runner->label().' connection',
+            'runner' => $runner,
+            'presets' => $preset || !$connection->hasEndpoint() ? [] : $this->presets->all(),
+            'preset' => $preset,
+        ]);
     }
 
     #[Route('/{id}/edit', name: 'connection_edit', requirements: ['id' => '\d+'])]
@@ -80,7 +92,15 @@ final class ConnectionController extends AbstractController
             return $this->redirectToRoute('connection_index');
         }
 
-        return $this->render('connection/form.html.twig', ['form' => $form, 'title' => 'Edit '.$connection->getName(), 'presets' => [], 'preset' => null, 'connection' => $connection, 'agents' => $this->agentsUsing($connection)]);
+        return $this->render('connection/form.html.twig', [
+            'form' => $form,
+            'title' => 'Edit '.$connection->getName(),
+            'runner' => $this->harnesses()[$connection->getHarness()] ?? null,
+            'presets' => [],
+            'preset' => null,
+            'connection' => $connection,
+            'agents' => $this->agentsUsing($connection),
+        ]);
     }
 
     #[Route('/{id}/delete', name: 'connection_delete', requirements: ['id' => '\d+'], methods: ['POST'])]
@@ -107,7 +127,18 @@ final class ConnectionController extends AbstractController
     {
         return array_values(array_filter(
             $this->agents->findByCompany($connection->getCompany()),
-            static fn ($a) => (string) ($a->getAdapterConfig()['connection'] ?? '') === (string) $connection->getId(),
+            static fn ($a) => $a->getAdapter() === $connection->getHarness()
+                && (string) ($a->getAdapterConfig()['connection'] ?? '') === (string) $connection->getId(),
         ));
+    }
+
+    /**
+     * The harnesses a connection can be made for, by key.
+     *
+     * @return array<string, UsesConnections>
+     */
+    private function harnesses(): array
+    {
+        return array_filter($this->runners->all(), static fn ($runner) => $runner instanceof UsesConnections);
     }
 }

@@ -4,7 +4,9 @@ namespace App\Tests\Runner;
 
 use App\Entity\Agent;
 use App\Entity\Company;
+use App\Entity\Connection;
 use App\Entity\Project;
+use App\Repository\ConnectionRepository;
 use App\Runner\ClaudeCodeRunner;
 use App\Runner\PermissionPolicy;
 use App\Runner\RunContext;
@@ -14,6 +16,45 @@ use PHPUnit\Framework\TestCase;
 
 final class ClaudeCodeRunnerTest extends TestCase
 {
+    public function testWithoutAConnectionTheOwnLoginIsUsed(): void
+    {
+        $agent = (new Agent(new Company()))->setAdapter('claude_code')->setAdapterConfig(['connection' => '']);
+
+        self::assertSame(['ANTHROPIC_API_KEY' => false, 'ANTHROPIC_AUTH_TOKEN' => false], $this->runnerWith(null)->environment(new RunContext($agent, '', '')));
+    }
+
+    public function testTheConnectionsVariablesArePassedToTheCli(): void
+    {
+        $_SERVER['ORCH_T_ACME_KEY'] = 'sk-acme';
+        $connection = (new Connection(new Company()))->setName('Acme')->setHarness('claude_code')
+            ->setVariables("# another login\nCLAUDE_CONFIG_DIR=/srv/claude-acme\nANTHROPIC_API_KEY=\${ORCH_T_ACME_KEY}\nLABEL=key \${ANTHROPIC_API_KEY}");
+        $agent = (new Agent(new Company()))->setAdapter('claude_code')->setAdapterConfig(['connection' => '3']);
+
+        $env = $this->runnerWith($connection)->environment(new RunContext($agent, '', ''));
+
+        self::assertSame('/srv/claude-acme', $env['CLAUDE_CONFIG_DIR']);
+        self::assertSame('sk-acme', $env['ANTHROPIC_API_KEY'], 'a connection may opt into an API key explicitly');
+        self::assertSame('key sk-acme', $env['LABEL'], 'values can refer to earlier lines');
+        self::assertFalse($env['ANTHROPIC_AUTH_TOKEN']);
+    }
+
+    public function testRefusesAConnectionOfAnotherHarness(): void
+    {
+        $connection = (new Connection(new Company()))->setName('HF')->setBaseUrl('https://router.huggingface.co/v1');
+        $agent = (new Agent(new Company()))->setAdapter('claude_code')->setAdapterConfig(['connection' => '3']);
+
+        $this->expectExceptionMessage('for another harness');
+        $this->runnerWith($connection)->environment(new RunContext($agent, '', ''));
+    }
+
+    private function runnerWith(?Connection $connection): ClaudeCodeRunner
+    {
+        $repository = $this->createStub(ConnectionRepository::class);
+        $repository->method('find')->willReturn($connection);
+
+        return new ClaudeCodeRunner(new RunTokenManager('secret'), 'http://localhost:9000', sys_get_temp_dir(), new PermissionPolicy(\dirname(__DIR__, 2).'/config/permissions'), $this->createStub(\App\Skill\SkillMaterializer::class), new \App\Skill\ToolSkillRegistry([]), new \App\Inference\EnvResolver(), $repository);
+    }
+
     public function testBuildsCommandFromAgentConfig(): void
     {
         $agent = (new Agent(new Company()))->setAdapter('claude_code')->setAdapterConfig([
@@ -24,7 +65,7 @@ final class ClaudeCodeRunnerTest extends TestCase
         ]);
         (new \ReflectionProperty($agent, 'id'))->setValue($agent, 7);
         $tokens = new RunTokenManager('secret');
-        $runner = new ClaudeCodeRunner($tokens, 'http://localhost:9000/', sys_get_temp_dir(), new PermissionPolicy(\dirname(__DIR__, 2).'/config/permissions'), $this->createStub(\App\Skill\SkillMaterializer::class), new \App\Skill\ToolSkillRegistry([]), new \App\Inference\EnvResolver());
+        $runner = new ClaudeCodeRunner($tokens, 'http://localhost:9000/', sys_get_temp_dir(), new PermissionPolicy(\dirname(__DIR__, 2).'/config/permissions'), $this->createStub(\App\Skill\SkillMaterializer::class), new \App\Skill\ToolSkillRegistry([]), new \App\Inference\EnvResolver(), $this->createStub(\App\Repository\ConnectionRepository::class));
 
         $command = $runner->buildCommand(new RunContext($agent, 'You are X.', 'Do it'));
 
@@ -68,7 +109,7 @@ final class ClaudeCodeRunnerTest extends TestCase
         };
         $agent = (new Agent(new Company()))->setAdapter('claude_code')->setToolSkills(['web/search', 'web/remote', 'gone/skill']);
         (new \ReflectionProperty($agent, 'id'))->setValue($agent, 7);
-        $runner = new ClaudeCodeRunner(new RunTokenManager('secret'), 'http://localhost:9000', sys_get_temp_dir(), new PermissionPolicy(\dirname(__DIR__, 2).'/config/permissions'), $this->createStub(\App\Skill\SkillMaterializer::class), new \App\Skill\ToolSkillRegistry([$provider]), new \App\Inference\EnvResolver());
+        $runner = new ClaudeCodeRunner(new RunTokenManager('secret'), 'http://localhost:9000', sys_get_temp_dir(), new PermissionPolicy(\dirname(__DIR__, 2).'/config/permissions'), $this->createStub(\App\Skill\SkillMaterializer::class), new \App\Skill\ToolSkillRegistry([$provider]), new \App\Inference\EnvResolver(), $this->createStub(\App\Repository\ConnectionRepository::class));
 
         try {
             $command = $runner->buildCommand(new RunContext($agent, 'sys', 'Do it'));
@@ -132,7 +173,7 @@ final class ClaudeCodeRunnerTest extends TestCase
         try {
             $agent = (new Agent(new Company()))->setAdapter('claude_code');
             (new \ReflectionProperty($agent, 'id'))->setValue($agent, 7);
-            $runner = new ClaudeCodeRunner(new RunTokenManager('secret'), 'http://localhost:9000', sys_get_temp_dir(), new PermissionPolicy(\dirname(__DIR__, 2).'/config/permissions'), $this->createStub(\App\Skill\SkillMaterializer::class), new \App\Skill\ToolSkillRegistry([]), new \App\Inference\EnvResolver());
+            $runner = new ClaudeCodeRunner(new RunTokenManager('secret'), 'http://localhost:9000', sys_get_temp_dir(), new PermissionPolicy(\dirname(__DIR__, 2).'/config/permissions'), $this->createStub(\App\Skill\SkillMaterializer::class), new \App\Skill\ToolSkillRegistry([]), new \App\Inference\EnvResolver(), $this->createStub(\App\Repository\ConnectionRepository::class));
 
             $events = [];
             $result = $runner->run(new RunContext($agent, 'sys', 'Do it', static function (string $type, string $message) use (&$events): void {
@@ -218,7 +259,7 @@ final class ClaudeCodeRunnerTest extends TestCase
         try {
             $agent = (new Agent(new Company()))->setAdapter('claude_code');
             (new \ReflectionProperty($agent, 'id'))->setValue($agent, 7);
-            $runner = new ClaudeCodeRunner(new RunTokenManager('secret'), 'http://localhost:9000', sys_get_temp_dir(), new PermissionPolicy(\dirname(__DIR__, 2).'/config/permissions'), $this->createStub(\App\Skill\SkillMaterializer::class), new \App\Skill\ToolSkillRegistry([]), new \App\Inference\EnvResolver());
+            $runner = new ClaudeCodeRunner(new RunTokenManager('secret'), 'http://localhost:9000', sys_get_temp_dir(), new PermissionPolicy(\dirname(__DIR__, 2).'/config/permissions'), $this->createStub(\App\Skill\SkillMaterializer::class), new \App\Skill\ToolSkillRegistry([]), new \App\Inference\EnvResolver(), $this->createStub(\App\Repository\ConnectionRepository::class));
 
             return $runner->run(new RunContext($agent, 'sys', 'Do it'));
         } finally {

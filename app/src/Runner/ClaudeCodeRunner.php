@@ -4,6 +4,7 @@ namespace App\Runner;
 
 use App\Security\RunTokenManager;
 use App\Inference\EnvResolver;
+use App\Repository\ConnectionRepository;
 use App\Skill\SkillMaterializer;
 use App\Skill\ToolSkillRegistry;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -11,10 +12,11 @@ use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\Process\Process;
 
 /**
- * Claude Code CLI on the user's own manually authenticated login; Orchestra never touches credentials.
+ * Claude Code CLI, by default on the user's own manually authenticated login; Orchestra never touches credentials.
+ * A connection can set the CLI's environment instead (another config dir/login, an API key, a gateway URL, ...).
  * The agent reaches Orchestra through the app's MCP server, authenticated with a signed run token.
  */
-final class ClaudeCodeRunner implements AgentRunner
+final class ClaudeCodeRunner implements UsesConnections
 {
     private const MCP_SERVER = 'orchestra';
     private const TIMEOUT_SECONDS = 900;
@@ -31,6 +33,7 @@ final class ClaudeCodeRunner implements AgentRunner
         private readonly SkillMaterializer $skills,
         private readonly ToolSkillRegistry $toolSkills,
         private readonly EnvResolver $env,
+        private readonly ConnectionRepository $connections,
         #[Autowire('%kernel.logs_dir%')]
         private readonly ?string $logsDir = null,
     ) {
@@ -46,9 +49,20 @@ final class ClaudeCodeRunner implements AgentRunner
         return 'Claude Code (CLI)';
     }
 
+    public function connectionHelp(): string
+    {
+        return 'Environment variables the claude CLI runs with, e.g. CLAUDE_CONFIG_DIR for another login, or ANTHROPIC_API_KEY / ANTHROPIC_BASE_URL to use an API key or gateway instead of a subscription. Agents without a connection use your own login.';
+    }
+
     public function configFields(): array
     {
+        $choices = [];
+        foreach ($this->connections->findByHarness(self::key()) as $connection) {
+            $choices[$connection->getName()] = (string) $connection->getId();
+        }
+
         return [
+            new ConfigField('connection', 'Connection', 'choice', choices: $choices, help: 'Environment for the CLI, managed under Connections', placeholder: '— none: your own Claude login —'),
             new ConfigField('model', 'Model', help: 'Alias (sonnet, opus, ...) or full name; empty = Claude Code default'),
             new ConfigField('permissionProfile', 'Permission profile', 'choice', default: self::DEFAULT_PROFILE, choices: $this->permissions->profileChoices(), help: 'Role-based allow/deny rules from config/permissions/roles; least privilege by default'),
             new ConfigField('permissionMode', 'Permission mode', 'choice', default: 'dontAsk', choices: [
@@ -122,8 +136,7 @@ final class ClaudeCodeRunner implements AgentRunner
             $process = new Process(
                 $this->buildCommand($context),
                 $this->workingDir($context),
-                // Always use the user's subscription login, never an API key from this app's environment.
-                ['ANTHROPIC_API_KEY' => false, 'ANTHROPIC_AUTH_TOKEN' => false],
+                $this->environment($context),
                 $context->prompt,
                 self::TIMEOUT_SECONDS,
             );
@@ -167,6 +180,30 @@ final class ClaudeCodeRunner implements AgentRunner
         } catch (\Throwable $e) {
             return new RunResult(RunStatus::Failed, error: $e->getMessage(), durationMs: $this->elapsed($started));
         }
+    }
+
+    /**
+     * Changes to the inherited environment: never an API key from this app's own environment (so the user's subscription
+     * login is used), unless the agent's connection sets one explicitly. A connection's variables are added as they are.
+     *
+     * @return array<string, string|false> false unsets a variable
+     *
+     * @throws \RuntimeException when the connection is gone, is for another harness, or a variable cannot be resolved
+     */
+    public function environment(RunContext $context): array
+    {
+        $env = ['ANTHROPIC_API_KEY' => false, 'ANTHROPIC_AUTH_TOKEN' => false];
+        $id = $context->agent->getAdapterConfig()['connection'] ?? null;
+        if (null === $id || '' === $id) {
+            return $env;
+        }
+        $connection = $this->connections->find((int) $id)
+            ?? throw new \RuntimeException(sprintf('Connection %s no longer exists; pick another one for this agent.', $id));
+        if (self::key() !== $connection->getHarness()) {
+            throw new \RuntimeException(sprintf('Connection "%s" is for another harness; pick a Claude Code connection for this agent.', $connection->getName()));
+        }
+
+        return $this->env->resolveAll($connection->variableMap()) + $env;
     }
 
     /**

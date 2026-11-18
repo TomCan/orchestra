@@ -4,18 +4,24 @@
 
 {% block body %}
     <h1>Connections</h1>
-    <p class="muted">Endpoint and credentials of the inference services that agents on the Symfony AI harness run on. Several agents can share one connection, and one service can have several (e.g. a separate API key per project for cost separation).</p>
-    <p><a class="btn" href="{{ path('connection_new') }}">New connection</a></p>
+    <p class="muted">How agents reach their model: for the Symfony AI harness the endpoint and credentials of an inference service, for a local harness such as Claude Code the environment variables the CLI runs with. Several agents can share one connection, and one service can have several (e.g. a separate API key per project for cost separation).</p>
+    <p>{% for key, harness in harnesses %}<a class="btn{% if not loop.first %} secondary{% endif %}" href="{{ path('connection_new', {harness: key}) }}">New {{ harness.label }} connection</a> {% endfor %}</p>
     {% if connections is empty %}
         <p class="muted">No connections yet.</p>
     {% else %}
         <table>
-            <tr><th>Name</th><th>Endpoint</th><th>API key</th><th>Used by</th><th></th></tr>
+            <tr><th>Name</th><th>Harness</th><th>Endpoint</th><th>API key</th><th>Variables</th><th>Used by</th><th></th></tr>
             {% for connection in connections %}
                 <tr>
                     <td><a href="{{ path('connection_edit', {id: connection.id}) }}">{{ connection.name }}</a></td>
-                    <td><code>{{ connection.baseUrl }}</code></td>
-                    <td>{% if connection.apiKey is null %}<span class="muted">none</span>{% elseif connection.apiKey starts with '${' %}<code>{{ connection.apiKey }}</code>{% else %}<span class="muted">stored</span>{% endif %}</td>
+                    <td>{{ harnesses[connection.harness].label ?? connection.harness }}</td>
+                    {% if connection.hasEndpoint %}
+                        <td><code>{{ connection.baseUrl }}</code></td>
+                        <td>{% if connection.apiKey is null %}<span class="muted">none</span>{% elseif connection.apiKey starts with '${' %}<code>{{ connection.apiKey }}</code>{% else %}<span class="muted">stored</span>{% endif %}</td>
+                    {% else %}
+                        <td><span class="muted">—</span></td><td><span class="muted">—</span></td>
+                    {% endif %}
+                    <td>{% for name in connection.variableMap|keys %}<code>{{ name }}</code>{% if not loop.last %} {% endif %}{% else %}<span class="muted">—</span>{% endfor %}</td>
                     <td>{% for agent in usage[connection.id] %}{{ agent.name }}{% if not loop.last %}, {% endif %}{% else %}<span class="muted">—</span>{% endfor %}</td>
                     <td>
                         <form method="post" action="{{ path('connection_delete', {id: connection.id}) }}" style="display:inline" onsubmit="return confirm('Delete this connection?')">

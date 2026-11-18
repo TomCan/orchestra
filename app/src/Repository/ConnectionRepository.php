@@ -24,4 +24,14 @@ class ConnectionRepository extends ServiceEntityRepository
     {
         return $this->findBy(['company' => $company], ['name' => 'ASC']);
     }
+
+    /**
+     * The connections agents on one harness can pick.
+     *
+     * @return list<Connection>
+     */
+    public function findByHarness(string $harness): array
+    {
+        return $this->findBy(['harness' => $harness], ['name' => 'ASC']);
+    }
 }

@@ -84,7 +84,7 @@ final class AgentType extends AbstractType
             $fieldOptions = ['label' => $field->label, 'required' => $field->required, 'help' => $field->help, 'constraints' => $constraints];
             match ($field->type) {
                 'integer' => $config->add($field->name, IntegerType::class, $fieldOptions),
-                'choice' => $config->add($field->name, ChoiceType::class, $fieldOptions + ['choices' => $field->choices, 'placeholder' => $field->required ? 'Choose…' : false]),
+                'choice' => $config->add($field->name, ChoiceType::class, $fieldOptions + ['choices' => $field->choices, 'placeholder' => $field->required ? 'Choose…' : ($field->placeholder ?? false)]),
                 default => $config->add($field->name, TextType::class, $fieldOptions),
             };
         }

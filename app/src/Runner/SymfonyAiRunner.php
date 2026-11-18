@@ -23,7 +23,7 @@ use Symfony\Component\DependencyInjection\ServiceLocator;
  *
  * Agents saved with a `platform` setting (a bundle-configured ai.platform service) keep working.
  */
-final class SymfonyAiRunner implements AgentRunner
+final class SymfonyAiRunner implements UsesConnections
 {
     /**
      * @param ServiceLocator<PlatformInterface> $platforms configured ai.platform services, indexed by platform name
@@ -48,10 +48,15 @@ final class SymfonyAiRunner implements AgentRunner
         return 'Symfony AI (native)';
     }
 
+    public function connectionHelp(): string
+    {
+        return 'Endpoint and credentials of an inference service. Variables defined here can be used as ${NAME} in the other settings.';
+    }
+
     public function configFields(): array
     {
         $choices = [];
-        foreach ($this->connections->findBy([], ['name' => 'ASC']) as $connection) {
+        foreach ($this->connections->findByHarness(self::key()) as $connection) {
             $choices[$connection->getName()] = (string) $connection->getId();
         }
 
@@ -112,6 +117,9 @@ final class SymfonyAiRunner implements AgentRunner
         if (isset($config['connection'])) {
             $connection = $this->connections->find((int) $config['connection'])
                 ?? throw new \RuntimeException(sprintf('Connection %s no longer exists; pick another one for this agent.', $config['connection']));
+            if (self::key() !== $connection->getHarness()) {
+                throw new \RuntimeException(sprintf('Connection "%s" is for another harness; pick a Symfony AI connection for this agent.', $connection->getName()));
+            }
 
             return $this->platformFactory->create($connection);
         }
