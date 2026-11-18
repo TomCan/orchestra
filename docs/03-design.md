@@ -33,7 +33,7 @@ One application layer (use-case services like `AddComment`, `ChangeStatus`, `Cre
 | `cli` (generic) | `symfony/process` with a command template, prompt via stdin/arg, env, working dir, optional MCP config injection, output parser | One generic adapter + small profiles: `claude_code`, `opencode`, `hermes`, `pi`. New CLI = a profile, not new code, where possible |
 | later | HTTP/webhook bot | |
 
-**Claude Code (Pro subscription)**: no API key is possible, so the `claude_code` profile relies on the **user having logged in manually** on the host (`claude` login stored in their home dir). The app never handles those credentials; it checks availability (`claude --version`, a "harness health" button) and reports "not authenticated" as a run status instead of failing obscurely. Subscription limits mean runs can hit quota: model that as run status `parked` with a retry-after.
+**Claude Code (Pro subscription)**: no API key is possible, so the `claude_code` profile relies on the **user having logged in manually** on the host (`claude` login stored in their home dir). The app never handles those credentials; a run that cannot authenticate reports that as its error instead of failing obscurely. Subscription limits mean runs can hit quota: model that as run status `parked` with a retry-after.
 
 ## Company design & onboarding
 - **Company template**: exported/imported YAML (mission, roles with instructions, reporting lines, workflows, default harness per role). Ship a few examples (SWE firm, content studio, ...) as *examples only*.
