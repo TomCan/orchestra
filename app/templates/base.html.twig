@@ -6,7 +6,10 @@
         <title>{% block title %}Orchestra{% endblock %}</title>
         {% block head %}{% endblock %}
         <style>
-            body { font: 16px/1.5 system-ui, sans-serif; max-width: 52rem; margin: 0 auto; padding: 1rem; color: #1b1f24; }
+            body { font: 16px/1.5 system-ui, sans-serif; max-width: 100rem; margin: 0 auto; padding: 1rem 2rem; color: #1b1f24; }
+            @media (max-width: 40rem) { body { padding: 1rem; } }
+            /* Settings forms stay at a readable width; lists, boards and conversations use the full page. */
+            form.settings { max-width: 52rem; }
             nav { display: flex; gap: 1rem; padding-bottom: .75rem; border-bottom: 1px solid #d0d7de; margin-bottom: 1.5rem; }
             nav strong { margin-right: auto; }
             table { border-collapse: collapse; width: 100%; }

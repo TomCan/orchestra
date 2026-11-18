@@ -4,5 +4,5 @@
 
 {% block body %}
     <h1>{{ agent.id ? 'Edit ' ~ agent.name : 'New agent' }} <span class="muted">· {{ runner.label }}</span></h1>
-    {{ form(form) }}
+    {{ form(form, {attr: {class: 'settings'}}) }}
 {% endblock %}
