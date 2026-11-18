@@ -8,3 +8,5 @@ workers:
     # Runs agent turns started from the UI (conversations) and the scheduler (hourly database backup).
     messenger_runs:
         cmd: ['symfony', 'console', 'messenger:consume', 'runs', 'scheduler_default', '--time-limit=3600', '--memory-limit=256M', '-vv']
+        # Restart on code changes, so the worker never runs outdated code. Not var/: agents write there while they work.
+        watch: ['config', 'src', 'vendor', 'composer.lock', '.env', '.env.local']
