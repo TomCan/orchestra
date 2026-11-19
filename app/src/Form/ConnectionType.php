@@ -14,9 +14,17 @@ use Symfony\Component\OptionsResolver\OptionsResolver;
 
 /**
  * The endpoint settings only for a Symfony AI connection; a local harness's connection is a name and its variables.
+ * With the `section` option the form holds only that section's fields, so the connection page can edit it in place.
  */
 final class ConnectionType extends AbstractType
 {
+    /** Section key => heading, in page order. */
+    public const array SECTIONS = [
+        'details' => 'Details',
+        'endpoint' => 'Endpoint',
+        'variables' => 'Variables',
+    ];
+
     public function __construct(private readonly PlatformTypes $types)
     {
     }
@@ -25,10 +33,14 @@ final class ConnectionType extends AbstractType
     {
         $connection = $options['data'] ?? null;
         $endpoint = !$connection instanceof Connection || $connection->hasEndpoint();
+        $section = $options['section'];
+        $in = static fn (string $s): bool => null === $section || $s === $section;
 
-        $builder->add('name', TextType::class, ['help' => 'How agents pick it, e.g. "Hugging Face – video project".']);
+        if ($in('details')) {
+            $builder->add('name', TextType::class, ['empty_data' => '', 'help' => 'How agents pick it, e.g. "Hugging Face – video project".']);
+        }
 
-        if ($endpoint) {
+        if ($endpoint && $in('endpoint')) {
             if (count($this->types->all()) > 1) {
                 $choices = [];
                 foreach ($this->types->all() as $key => $type) {
@@ -55,9 +67,10 @@ final class ConnectionType extends AbstractType
             ;
         }
 
-        $builder
-            ->add('variables', TextareaType::class, [
-                'label' => 'Variables',
+        if ($in('variables')) {
+            $builder->add('variables', TextareaType::class, [
+                // A single-field section is labelled by its heading.
+                'label' => null === $section ? 'Variables' : false,
                 'required' => false,
                 'attr' => ['rows' => 4, 'spellcheck' => 'false', 'autocomplete' => 'off', 'placeholder' => $endpoint
                     ? "# NAME=value\nHF_KEY=\${HUGGINGFACE_API_KEY_VIDEO}"
@@ -66,13 +79,15 @@ final class ConnectionType extends AbstractType
                     ? 'One NAME=value per line, usable as ${NAME} in the settings above.'
                     : 'One NAME=value per line, set in the environment of the harness when one of its agents runs.')
                     .' Values may use ${VARIABLE} from the environment or from lines above. They are stored as typed, so prefer references over literal secrets.',
-            ])
-            ->add('save', SubmitType::class, ['label' => 'Save'])
-        ;
+            ]);
+        }
+
+        $builder->add('save', SubmitType::class, ['label' => 'Save']);
     }
 
     public function configureOptions(OptionsResolver $resolver): void
     {
-        $resolver->setDefaults(['data_class' => Connection::class]);
+        $resolver->setDefaults(['data_class' => Connection::class, 'section' => null]);
+        $resolver->setAllowedValues('section', [null, ...array_keys(self::SECTIONS)]);
     }
 }

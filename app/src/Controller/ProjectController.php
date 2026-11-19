@@ -147,13 +147,47 @@ final class ProjectController extends AbstractController
         return $this->render('project/form.html.twig', ['form' => $form, 'title' => 'New task in '.$project->getName()]);
     }
 
-    #[Route('/tasks/{id}', name: 'task_show', requirements: ['id' => '\d+'])]
-    public function showTask(Task $task): Response
+    #[Route('/tasks/{id}', name: 'task_show', requirements: ['id' => '\d+'], methods: ['GET'])]
+    public function showTask(Task $task, Request $request): Response
     {
+        return $this->renderTask($task, $this->taskDetailsForm($task), 'details' === $request->query->getString('edit') ? 'details' : null);
+    }
+
+    /** Title and description, edited in place on the task page. */
+    #[Route('/tasks/{id}/edit/details', name: 'task_edit', requirements: ['id' => '\d+'], methods: ['POST'])]
+    public function editTask(Task $task, Request $request): Response
+    {
+        $form = $this->taskDetailsForm($task)->handleRequest($request);
+        if ($form->isSubmitted() && $form->isValid()) {
+            $this->tasks->save($task);
+            $this->addFlash('success', 'Task saved.');
+
+            return $this->redirect($this->generateUrl('task_show', ['id' => $task->getId()]).'#details');
+        }
+
+        return $this->renderTask($task, $form, 'details', Response::HTTP_UNPROCESSABLE_ENTITY);
+    }
+
+    private function taskDetailsForm(Task $task): FormInterface
+    {
+        return $this->container->get('form.factory')->createNamed('task_details', TaskType::class, $task, [
+            'section' => 'details',
+            'action' => $this->generateUrl('task_edit', ['id' => $task->getId()]),
+        ]);
+    }
+
+    private function renderTask(Task $task, FormInterface $detailsForm, ?string $editing, int $status = Response::HTTP_OK): Response
+    {
+        $details = $detailsForm->createView();
+        // After a rejected save the form keeps what was typed; the rest of the page shows what is stored.
+        $this->em->refresh($task);
+
         $conversation = $task->getConversation();
 
         return $this->render('project/task.html.twig', [
             'task' => $task,
+            'forms' => ['details' => $details],
+            'editing' => $editing,
             'artifacts' => $this->files->list($task),
             'assignee_choices' => array_values(array_filter(
                 $this->agents->findByCompany($task->getProject()->getCompany()),
@@ -171,7 +205,7 @@ final class ProjectController extends AbstractController
             )),
             'conversation' => $conversation,
             'form' => $conversation && TaskStatus::Cancelled !== $task->getStatus() ? $this->createForm(ChatMessageType::class, null, ['action' => $this->generateUrl('conversation_say', ['id' => $conversation->getId()])]) : null,
-        ]);
+        ], new Response(status: $status));
     }
 
     #[Route('/tasks/{id}/artifacts/{path}', name: 'task_artifact', requirements: ['id' => '\d+', 'path' => '.+'])]
@@ -187,19 +221,6 @@ final class ProjectController extends AbstractController
         }
 
         return $this->render('project/artifact.html.twig', ['task' => $task, 'path' => $path, 'content' => $content, 'error' => $error ?? null]);
-    }
-
-    #[Route('/tasks/{id}/edit', name: 'task_edit', requirements: ['id' => '\d+'])]
-    public function editTask(Task $task, Request $request): Response
-    {
-        $form = $this->taskForm($task, $task->getProject())->handleRequest($request);
-        if ($form->isSubmitted() && $form->isValid()) {
-            $this->tasks->save($task);
-
-            return $this->redirectToRoute('task_show', ['id' => $task->getId()]);
-        }
-
-        return $this->render('project/form.html.twig', ['form' => $form, 'title' => 'Edit '.$task->getTitle()]);
     }
 
     #[Route('/tasks/{id}/status', name: 'task_status', requirements: ['id' => '\d+'], methods: ['POST'])]
@@ -273,7 +294,7 @@ final class ProjectController extends AbstractController
         $this->isCsrfTokenValid('task-sidebar-'.$task->getId(), (string) $request->request->get('_token')) || throw $this->createAccessDeniedException();
     }
 
-    private function taskForm(Task $task, Project $project): \Symfony\Component\Form\FormInterface
+    private function taskForm(Task $task, Project $project): FormInterface
     {
         $active = array_values(array_filter(
             $this->agents->findByCompany($project->getCompany()),

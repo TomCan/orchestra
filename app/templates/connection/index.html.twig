@@ -13,7 +13,7 @@
             <tr><th>Name</th><th>Harness</th><th>Endpoint</th><th>API key</th><th>Variables</th><th>Used by</th><th></th></tr>
             {% for connection in connections %}
                 <tr>
-                    <td><a href="{{ path('connection_edit', {id: connection.id}) }}">{{ connection.name }}</a></td>
+                    <td><a href="{{ path('connection_show', {id: connection.id}) }}">{{ connection.name }}</a></td>
                     <td>{{ harnesses[connection.harness].label ?? connection.harness }}</td>
                     {% if connection.hasEndpoint %}
                         <td><code>{{ connection.baseUrl }}</code></td>

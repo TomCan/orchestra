@@ -1,0 +1,69 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}{{ connection.name }} · Orchestra{% endblock %}
+
+{% block head %}
+    <style>
+        .connection-layout { display: grid; grid-template-columns: minmax(0, 1fr) 22rem; gap: 2rem; align-items: start; }
+        @media (max-width: 52rem) { .connection-layout { grid-template-columns: 1fr; } }
+        .danger { margin-top: 1.5rem; }
+        .danger button { background: #fff; color: #cf222e; border-color: #cf222e; padding: .25rem .75rem; }
+    </style>
+{% endblock %}
+
+{% block body %}
+    {% set url = path('connection_show', {id: connection.id}) %}
+    <p class="muted"><a href="{{ path('connection_index') }}">&larr; Connections</a></p>
+    <h1>{{ connection.name }}</h1>
+    {% if runner %}<p class="muted">{{ runner.label }}: {{ runner.connectionHelp }}</p>{% endif %}
+
+    <div class="connection-layout">
+        <div>
+            {% if forms.endpoint is defined %}
+                {% embed '_section.html.twig' with {key: 'endpoint', label: sections.endpoint} %}{% block view %}
+                    {% from 'connection/_value.html.twig' import value %}
+                    <dl class="props">
+                        {% if type_label %}<dt>Service type</dt><dd>{{ type_label }}</dd>{% endif %}
+                        <dt>Endpoint URL</dt><dd>{% if connection.baseUrl %}<code>{{ connection.baseUrl }}</code>{% else %}<span class="empty">not set</span>{% endif %}</dd>
+                        <dt>API key</dt><dd>{% if connection.apiKey is null %}<span class="muted">none</span>{% else %}{{ value(connection.apiKey) }}{% endif %}</dd>
+                        <dt>Key header</dt><dd><code>{{ connection.authHeader }}</code>{% if connection.authScheme %} <span class="muted">prefix</span> <code>{{ connection.authScheme }}</code>{% endif %}</dd>
+                        <dt>Extra headers</dt>
+                        <dd>{% for name, v in connection.headerMap %}<div><code>{{ name }}</code>: {{ value(v) }}</div>{% else %}<span class="muted">none</span>{% endfor %}</dd>
+                    </dl>
+                {% endblock %}{% endembed %}
+            {% endif %}
+
+            {% embed '_section.html.twig' with {key: 'variables', label: sections.variables} %}{% block view %}
+                {% from 'connection/_value.html.twig' import value %}
+                {% if connection.variableMap is empty %}
+                    <p class="empty">No variables.</p>
+                {% else %}
+                    <dl class="props">
+                        {% for name, v in connection.variableMap %}<dt><code>{{ name }}</code></dt><dd>{{ value(v) }}</dd>{% endfor %}
+                    </dl>
+                {% endif %}
+            {% endblock %}{% endembed %}
+        </div>
+
+        <aside>
+            {% embed '_section.html.twig' with {key: 'details', label: sections.details} %}{% block view %}
+                <dl class="props">
+                    <dt>Name</dt><dd>{{ connection.name }}</dd>
+                    <dt>Harness</dt><dd>{{ runner ? runner.label : connection.harness }}</dd>
+                    {% if preset %}<dt>Preset</dt><dd>{{ preset.label }}</dd>{% endif %}
+                    <dt>Used by</dt><dd>{% for agent in agents %}<a href="{{ path('agent_show', {id: agent.id}) }}">{{ agent.name }}</a>{{ not loop.last ? ', ' }}{% else %}<span class="muted">nobody</span>{% endfor %}</dd>
+                </dl>
+            {% endblock %}{% endembed %}
+
+            <div class="danger">
+                {% if agents is empty %}
+                    {{ form_start(delete_form, {action: path('connection_delete', {id: connection.id}), attr: {onsubmit: "return confirm('Delete this connection?')"}}) }}
+                        {{ form_widget(delete_form.delete, {label: 'Delete connection'}) }}
+                    {{ form_end(delete_form) }}
+                {% else %}
+                    <p class="muted">Can be deleted once no agent uses it.</p>
+                {% endif %}
+            </div>
+        </aside>
+    </div>
+{% endblock %}

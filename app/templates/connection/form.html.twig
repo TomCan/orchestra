@@ -12,6 +12,5 @@
         </div>
     {% endif %}
     {% if preset %}<p class="muted">Preset: {{ preset.label }}. <a href="{{ path('connection_new') }}">Choose another</a></p>{% endif %}
-    {% if agents|default %}<p class="muted">Used by {% for agent in agents %}{{ agent.name }}{% if not loop.last %}, {% endif %}{% endfor %}.</p>{% endif %}
     {{ form(form, {attr: {class: 'settings'}}) }}
 {% endblock %}

@@ -1,0 +1,2 @@
+{# A value is shown only when it is a ${REFERENCE}; anything else may be a literal secret. #}
+{% macro value(v) %}{% if v matches '/^\\$\\{[A-Za-z_][A-Za-z0-9_]*\\}$/' %}<code>{{ v }}</code>{% elseif v == '' %}<span class="muted">empty</span>{% else %}<span class="muted">stored</span>{% endif %}{% endmacro %}

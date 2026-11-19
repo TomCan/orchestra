@@ -87,8 +87,10 @@ final class ProjectTaskTest extends WebTestCase
         self::assertSame(TaskStatus::New, $task->getStatus());
 
         $taskId = $task->getId();
-        $this->client->request('GET', '/tasks/'.$taskId.'/edit');
-        $this->client->submitForm('Save', ['task[assignee]' => $this->agent->getId(), 'task[status]' => 'todo']);
+        $this->client->request('GET', '/tasks/'.$taskId);
+        $this->client->submitForm('Set assignee', ['assignee' => $this->agent->getId()]);
+        $this->client->request('GET', '/tasks/'.$taskId);
+        $this->client->submitForm('Set status', ['status' => 'todo']);
 
         $task = $this->reload($task);
         self::assertSame($this->agent->getId(), $task->getAssignee()->getId());
@@ -169,7 +171,7 @@ final class ProjectTaskTest extends WebTestCase
         $crawler = $this->client->request('GET', '/tasks/'.$task->getId());
 
         self::assertSelectorExists('.msg-user');
-        self::assertSelectorNotExists('textarea');
+        self::assertSelectorNotExists('form[name=chat_message] textarea', 'no chat box; the description editor is a separate form');
         self::assertSelectorTextContains('.task-note', 'conversation is read-only');
     }
 
@@ -234,5 +236,32 @@ final class ProjectTaskTest extends WebTestCase
         $this->client->submitForm('Set status', ['status' => 'backlog']);
         self::assertSame(TaskStatus::Backlog, $this->em->find(Task::class, $id)->getStatus());
         self::assertGreaterThanOrEqual($this->em->find(Task::class, $id)->getCreatedAt(), $this->em->find(Task::class, $id)->getUpdatedAt());
+    }
+
+    public function testTitleAndDescriptionAreEditedInPlace(): void
+    {
+        $project = (new Project($this->agent->getCompany()))->setKey('LAUNCH')->setName('Launch');
+        $task = (new Task($project))->setTitle('Plan')->setDescription('Rough plan');
+        $this->em->persist($project);
+        $this->em->persist($task);
+        $this->em->flush();
+
+        $crawler = $this->client->request('GET', '/tasks/'.$task->getId());
+        self::assertSelectorTextContains('#details .view', 'Rough plan');
+        self::assertCount(0, $crawler->filter('form[name=task_details] #task_details_status'), 'status has its own sidebar form');
+
+        $this->client->submit($crawler->filter('form[name=task_details]')->form(['task_details[title]' => '', 'task_details[description]' => 'Detailed plan']));
+        self::assertResponseStatusCodeSame(422);
+        self::assertSelectorExists('section#details.editing');
+        self::assertSelectorTextContains('h1', 'Plan');
+        self::assertSelectorTextContains('#details .view', 'Rough plan');
+
+        $crawler = $this->client->request('GET', '/tasks/'.$task->getId().'?edit=details');
+        self::assertSame('details', $crawler->filter('section.editing')->attr('id'));
+        $this->client->submit($crawler->filter('form[name=task_details]')->form(['task_details[title]' => 'Plan launch', 'task_details[description]' => 'Detailed plan']));
+        self::assertResponseRedirects('/tasks/'.$task->getId().'#details');
+        $task = $this->reload($task);
+        self::assertSame('Plan launch', $task->getTitle());
+        self::assertSame('Detailed plan', $task->getDescription());
     }
 }

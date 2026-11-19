@@ -4,6 +4,7 @@ namespace App\Controller;
 
 use App\Entity\Connection;
 use App\Form\ConnectionType;
+use App\Inference\PlatformTypes;
 use App\Inference\PresetRegistry;
 use App\Repository\AgentRepository;
 use App\Repository\CompanyRepository;
@@ -12,8 +13,8 @@ use App\Runner\RunnerRegistry;
 use App\Runner\UsesConnections;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
-use Symfony\Component\Form\Extension\Core\Type\FormType;
 use Symfony\Component\Form\Extension\Core\Type\SubmitType;
+use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
@@ -28,6 +29,7 @@ final class ConnectionController extends AbstractController
         private readonly EntityManagerInterface $em,
         private readonly PresetRegistry $presets,
         private readonly RunnerRegistry $runners,
+        private readonly PlatformTypes $types,
     ) {
     }
 
@@ -69,7 +71,7 @@ final class ConnectionController extends AbstractController
             $this->em->flush();
             $this->addFlash('success', 'Connection saved.');
 
-            return $this->redirectToRoute('connection_index');
+            return $this->redirectToRoute('connection_show', ['id' => $connection->getId()]);
         }
 
         return $this->render('connection/form.html.twig', [
@@ -81,26 +83,71 @@ final class ConnectionController extends AbstractController
         ]);
     }
 
-    #[Route('/{id}/edit', name: 'connection_edit', requirements: ['id' => '\d+'])]
-    public function edit(Connection $connection, Request $request): Response
+    /** The connection's settings read-only, each section editable in place. */
+    #[Route('/{id}', name: 'connection_show', requirements: ['id' => '\d+'], methods: ['GET'])]
+    public function show(Connection $connection, Request $request): Response
     {
-        $form = $this->createForm(ConnectionType::class, $connection)->handleRequest($request);
+        $forms = $this->sectionForms($connection);
+        $editing = $request->query->getString('edit');
+
+        return $this->renderShow($connection, $forms, isset($forms[$editing]) ? $editing : null);
+    }
+
+    #[Route('/{id}/edit/{section}', name: 'connection_edit', requirements: ['id' => '\d+'], methods: ['POST'])]
+    public function editSection(Connection $connection, string $section, Request $request): Response
+    {
+        $forms = $this->sectionForms($connection);
+        $form = ($forms[$section] ?? throw $this->createNotFoundException())->handleRequest($request);
+
         if ($form->isSubmitted() && $form->isValid()) {
             $this->em->flush();
-            $this->addFlash('success', 'Connection saved.');
+            $this->addFlash('success', sprintf('%s saved.', ConnectionType::SECTIONS[$section]));
 
-            return $this->redirectToRoute('connection_index');
+            return $this->redirect($this->generateUrl('connection_show', ['id' => $connection->getId()]).'#'.$section);
         }
 
-        return $this->render('connection/form.html.twig', [
-            'form' => $form,
-            'title' => 'Edit '.$connection->getName(),
-            'runner' => $this->harnesses()[$connection->getHarness()] ?? null,
-            'presets' => [],
-            'preset' => null,
+        return $this->renderShow($connection, $forms, $section, Response::HTTP_UNPROCESSABLE_ENTITY);
+    }
+
+    /**
+     * One small form per section; a local harness's connection has no endpoint.
+     *
+     * @return array<string, FormInterface>
+     */
+    private function sectionForms(Connection $connection): array
+    {
+        $forms = [];
+        foreach (array_keys(ConnectionType::SECTIONS) as $section) {
+            if ('endpoint' === $section && !$connection->hasEndpoint()) {
+                continue;
+            }
+            $forms[$section] = $this->container->get('form.factory')->createNamed('connection_'.$section, ConnectionType::class, $connection, [
+                'section' => $section,
+                'action' => $this->generateUrl('connection_edit', ['id' => $connection->getId(), 'section' => $section]),
+            ]);
+        }
+
+        return $forms;
+    }
+
+    /** @param array<string, FormInterface> $forms */
+    private function renderShow(Connection $connection, array $forms, ?string $editing, int $status = Response::HTTP_OK): Response
+    {
+        $views = array_map(static fn (FormInterface $f) => $f->createView(), $forms);
+        // After a rejected save the form keeps what was typed; the rest of the page shows what is stored.
+        $this->em->refresh($connection);
+
+        return $this->render('connection/show.html.twig', [
             'connection' => $connection,
+            'runner' => $this->harnesses()[$connection->getHarness()] ?? null,
+            'preset' => $this->presets->get($connection->getPreset()),
+            'type_label' => $connection->hasEndpoint() && \count($this->types->all()) > 1 ? $this->types->get($connection->getType())->label() : null,
             'agents' => $this->agentsUsing($connection),
-        ]);
+            'sections' => ConnectionType::SECTIONS,
+            'forms' => $views,
+            'editing' => $editing,
+            'delete_form' => $this->createFormBuilder()->add('delete', SubmitType::class)->getForm()->createView(),
+        ], new Response(status: $status));
     }
 
     #[Route('/{id}/delete', name: 'connection_delete', requirements: ['id' => '\d+'], methods: ['POST'])]
@@ -111,9 +158,9 @@ final class ConnectionController extends AbstractController
             throw $this->createAccessDeniedException();
         }
         if ($using = $this->agentsUsing($connection)) {
-            $this->addFlash('success', sprintf('Not deleted: still used by %s.', implode(', ', array_map(static fn ($a) => $a->getName(), $using))));
+            $this->addFlash('error', sprintf('Not deleted: still used by %s.', implode(', ', array_map(static fn ($a) => $a->getName(), $using))));
 
-            return $this->redirectToRoute('connection_index');
+            return $this->redirectToRoute('connection_show', ['id' => $connection->getId()]);
         }
         $this->em->remove($connection);
         $this->em->flush();

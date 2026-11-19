@@ -99,6 +99,47 @@ final class ConnectionTest extends WebTestCase
         $this->client->submitForm('Delete');
         self::assertNotNull($this->em->getRepository(Connection::class)->find($connection->getId()), 'still used by Dev');
     }
+
+    public function testConnectionPageEditsOneSectionInPlaceAndHidesLiteralSecrets(): void
+    {
+        $company = $this->em->getRepository(Company::class)->findOneBy([]);
+        $connection = (new Connection($company))->setName('Local')->setBaseUrl('http://localhost:11434/v1')
+            ->setApiKey('sk-literal-secret')->setVariables("REF=\${OTHER_KEY}\nRAW=plain-secret");
+        $this->em->persist($connection);
+        $this->em->flush();
+
+        $crawler = $this->client->request('GET', '/connections/'.$connection->getId());
+        self::assertResponseIsSuccessful();
+        self::assertStringNotContainsString('sk-literal-secret', $crawler->filter('#endpoint .view')->text());
+        self::assertStringNotContainsString('plain-secret', $crawler->filter('#variables .view')->text());
+        self::assertStringContainsString('${OTHER_KEY}', $crawler->filter('#variables .view')->text());
+
+        $this->client->submit($crawler->filter('form[name=connection_variables]')->form(['connection_variables[variables]' => '1BAD=x']));
+        self::assertResponseStatusCodeSame(422);
+        self::assertSelectorExists('section#variables.editing');
+
+        $crawler = $this->client->request('GET', '/connections/'.$connection->getId());
+        $this->client->submit($crawler->filter('form[name=connection_details]')->form(['connection_details[name]' => 'Ollama']));
+        self::assertResponseRedirects('/connections/'.$connection->getId().'#details');
+        $this->em->clear();
+        $connection = $this->em->find(Connection::class, $connection->getId());
+        self::assertSame('Ollama', $connection->getName());
+        self::assertSame('sk-literal-secret', $connection->getApiKey());
+    }
+
+    public function testLocalHarnessConnectionHasNoEndpointSection(): void
+    {
+        $company = $this->em->getRepository(Company::class)->findOneBy([]);
+        $connection = (new Connection($company))->setName('Acme login')->setHarness('claude_code');
+        $this->em->persist($connection);
+        $this->em->flush();
+
+        $crawler = $this->client->request('GET', '/connections/'.$connection->getId());
+        self::assertResponseIsSuccessful();
+        self::assertCount(0, $crawler->filter('#endpoint'));
+        $this->client->request('POST', '/connections/'.$connection->getId().'/edit/endpoint');
+        self::assertResponseStatusCodeSame(404);
+    }
 }
 
 final class EnvResolverTest extends TestCase
