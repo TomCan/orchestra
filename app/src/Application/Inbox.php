@@ -15,6 +15,7 @@ use App\Repository\TaskRepository;
 
 /**
  * Everything waiting on a person: open tasks assigned to humans, and conversations where an agent asked questions.
+ * Also what changed lately, so the owner can follow along; that part does not count towards the inbox badge.
  */
 final class Inbox
 {
@@ -61,6 +62,18 @@ final class Inbox
             fn (Conversation $c) => TaskStatus::Cancelled !== $c->getTask()?->getStatus()
                 && [] !== $this->questions->parse($c->getMessages()->last()->getContent())->questions,
         ));
+    }
+
+    /**
+     * Tasks across the company's projects changed in the last few days (status, assignee, blockers, text), newest first.
+     *
+     * @return list<Task>
+     */
+    public function recentlyUpdated(string $window = '-7 days', int $limit = 25): array
+    {
+        $company = $this->companies->current();
+
+        return $company ? $this->tasks->findRecentlyUpdated($company, new \DateTimeImmutable($window), $limit) : [];
     }
 
     public function count(): int

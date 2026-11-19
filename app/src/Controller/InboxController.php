@@ -15,6 +15,7 @@ final class InboxController extends AbstractController
         return $this->render('inbox/index.html.twig', [
             'humanTasks' => $inbox->humanTasks(),
             'awaiting' => $inbox->awaitingAnswer(),
+            'recent' => $inbox->recentlyUpdated(),
         ]);
     }
 }

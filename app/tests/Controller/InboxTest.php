@@ -213,4 +213,37 @@ final class InboxTest extends WebTestCase
         $this->client->request('GET', '/tasks/'.$id);
         self::assertSelectorTextContains('pre.artifact-preview', 'plain');
     }
+
+    public function testListsRecentlyUpdatedTasksNewestFirstWithoutCountingThem(): void
+    {
+        $other = (new Company())->setName('Other');
+        $otherProject = (new Project($other))->setKey('OTHER')->setName('Other project');
+        $old = (new Task($this->project))->setTitle('Ancient chore');
+        $older = (new Task($this->project))->setTitle('Earlier change')->setAssignee($this->boss);
+        $newer = (new Task($this->project))->setTitle('Latest change')->setStatus(TaskStatus::Done);
+        $foreign = (new Task($otherProject))->setTitle('Not our business');
+        array_map($this->em->persist(...), [$other, $otherProject, $old, $older, $newer, $foreign]);
+        $this->em->flush();
+        $this->em->createQuery('UPDATE '.Task::class.' t SET t.createdAt = :at, t.updatedAt = :at WHERE t.id = :id')
+            ->execute(['at' => new \DateTimeImmutable('-30 days'), 'id' => $old->getId()]);
+        $this->em->createQuery('UPDATE '.Task::class.' t SET t.updatedAt = :at WHERE t.id = :id')
+            ->execute(['at' => new \DateTimeImmutable('-2 hours'), 'id' => $older->getId()]);
+        $this->em->createQuery('UPDATE '.Task::class.' t SET t.updatedAt = :at WHERE t.id = :id')
+            ->execute(['at' => new \DateTimeImmutable('-5 minutes'), 'id' => $newer->getId()]);
+        $this->em->clear();
+
+        $crawler = $this->client->request('GET', '/inbox');
+
+        self::assertResponseIsSuccessful();
+        $rows = $crawler->filter('h2:contains("Recently updated") + table tr');
+        self::assertCount(2, $rows);
+        self::assertStringContainsString('Latest change', $rows->eq(0)->text());
+        self::assertStringContainsString('5m ago', $rows->eq(0)->text());
+        self::assertStringContainsString('Earlier change', $rows->eq(1)->text());
+        self::assertStringContainsString('Rhea', $rows->eq(1)->text());
+        self::assertStringContainsString('2h ago', $rows->eq(1)->text());
+        self::assertSelectorTextNotContains('body', 'Ancient chore');
+        self::assertSelectorTextNotContains('body', 'Not our business');
+        self::assertSelectorTextSame('nav a[href="/inbox"]', 'Inbox', 'recent activity is not something waiting on you');
+    }
 }
