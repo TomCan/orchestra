@@ -67,6 +67,7 @@ final class AgentShowTest extends WebTestCase
 
         self::assertResponseStatusCodeSame(422);
         self::assertSelectorExists('section#responsibilities.editing');
+        self::assertSelectorTextContains('#responsibilities .view', 'Architecture');
     }
 
     public function testHumansHaveNoInstructionsOrHarnessSettings(): void

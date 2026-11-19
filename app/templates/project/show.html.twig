@@ -2,14 +2,28 @@
 
 {% block title %}{{ project.name }} · Orchestra{% endblock %}
 
+{% block head %}
+    <style>
+        .project-layout { display: grid; grid-template-columns: minmax(0, 1fr) 22rem; gap: 2rem; align-items: start; }
+        @media (max-width: 52rem) { .project-layout { grid-template-columns: 1fr; } }
+        .project-layout h2.list { margin-top: 0; }
+        pre.permissions { margin: 0; padding: .5rem .75rem; background: #eaeef2; border-radius: 6px; font-size: .85rem; overflow: auto; }
+    </style>
+{% endblock %}
+
 {% block body %}
+    {% set url = path('project_show', {id: project.id}) %}
     <p class="muted"><a href="{{ path('project_index') }}">&larr; Projects</a></p>
-    <h1>{{ project.name }}</h1>
-    {% if project.description %}<p class="msg-body">{{ project.description }}</p>{% endif %}
-    <p>
-        <a class="btn" href="{{ path('task_new', {id: project.id}) }}">New task</a>
-        <a class="btn secondary" href="{{ path('project_edit', {id: project.id}) }}">Edit project</a>
-    </p>
+    <h1><span class="muted">{{ project.key }}</span> {{ project.name }}</h1>
+
+    <div class="project-layout">
+    <div>
+    {% embed '_section.html.twig' with {key: 'description', label: sections.description} %}{% block view %}
+        {% if project.description %}<p class="msg-body" style="margin:0">{{ project.description }}</p>{% else %}<p class="empty">No description yet.</p>{% endif %}
+    {% endblock %}{% endembed %}
+
+    <h2 class="list">Tasks</h2>
+    <p><a class="btn" href="{{ path('task_new', {id: project.id}) }}">New task</a></p>
 
     {% if project.tasks is empty %}
         <p class="muted">No tasks yet.</p>
@@ -42,4 +56,20 @@
             {% endfor %}
         </table>
     {% endif %}
+    </div>
+
+    <aside>
+        {% embed '_section.html.twig' with {key: 'details', label: sections.details} %}{% block view %}
+            <dl class="props">
+                <dt>Name</dt><dd>{{ project.name }}</dd>
+                <dt>Key</dt><dd>{{ project.key }} <span class="muted">· tasks are {{ project.key }}-1, {{ project.key }}-2, …</span></dd>
+                <dt>Tasks</dt><dd>{{ project.tasks|length }}</dd>
+            </dl>
+        {% endblock %}{% endembed %}
+
+        {% embed '_section.html.twig' with {key: 'permissions', label: sections.permissions} %}{% block view %}
+            {% if project.permissions %}<pre class="permissions">{{ project.permissions }}</pre>{% else %}<p class="empty">None beyond each agent's role profile.</p>{% endif %}
+        {% endblock %}{% endembed %}
+    </aside>
+    </div>
 {% endblock %}

@@ -85,10 +85,14 @@ final class CompanyController extends AbstractController
     /** @param array<string, FormInterface> $forms */
     private function renderShow(Company $company, array $forms, ?string $editing, int $status = Response::HTTP_OK): Response
     {
+        $views = array_map(static fn (FormInterface $f) => $f->createView(), $forms);
+        // After a rejected save the form keeps what was typed; the rest of the page shows what is stored.
+        $this->em->refresh($company);
+
         return $this->render('company/show.html.twig', [
             'company' => $company,
             'sections' => CompanyType::SECTIONS,
-            'forms' => array_map(static fn (FormInterface $f) => $f->createView(), $forms),
+            'forms' => $views,
             'editing' => $editing,
         ], new Response(status: $status));
     }

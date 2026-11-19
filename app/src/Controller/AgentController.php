@@ -153,6 +153,10 @@ final class AgentController extends AbstractController
     /** @param array<string, FormInterface> $forms */
     private function renderShow(Agent $agent, array $forms, ?string $editing, int $status = Response::HTTP_OK): Response
     {
+        $views = array_map(static fn (FormInterface $f) => $f->createView(), $forms);
+        // After a rejected save the form keeps what was typed; the rest of the page shows what is stored.
+        $this->em->refresh($agent);
+
         $runner = $this->runners->get($agent->getAdapter());
         $config = $agent->getAdapterConfig();
         $settings = [];
@@ -177,7 +181,7 @@ final class AgentController extends AbstractController
             'agent' => $agent,
             'runner' => $runner,
             'sections' => AgentType::SECTIONS,
-            'forms' => array_map(static fn (FormInterface $f) => $f->createView(), $forms),
+            'forms' => $views,
             'editing' => $editing,
             'settings' => $settings,
             'skill_index' => $skillNames,

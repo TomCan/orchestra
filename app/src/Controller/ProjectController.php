@@ -18,6 +18,7 @@ use App\Storage\ProjectStorage;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bridge\Doctrine\Attribute\MapEntity;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
@@ -60,10 +61,14 @@ final class ProjectController extends AbstractController
         return $this->render('project/form.html.twig', ['form' => $form, 'title' => 'New project']);
     }
 
-    #[Route('/projects/{id}', name: 'project_show', requirements: ['id' => '\d+'])]
-    public function show(Project $project): Response
+    /** Tasks and files, with the project's own settings read-only, each section editable in place. */
+    #[Route('/projects/{id}', name: 'project_show', requirements: ['id' => '\d+'], methods: ['GET'])]
+    public function show(Project $project, Request $request): Response
     {
-        return $this->render('project/show.html.twig', ['project' => $project, 'files' => $this->files->list($project)]);
+        $forms = $this->sectionForms($project);
+        $editing = $request->query->getString('edit');
+
+        return $this->renderShow($project, $forms, isset($forms[$editing]) ? $editing : null);
     }
 
     #[Route('/projects/{id}/files/{path}', name: 'project_file', requirements: ['id' => '\d+', 'path' => '.+'])]
@@ -81,17 +86,50 @@ final class ProjectController extends AbstractController
         return $this->render('project/file.html.twig', ['project' => $project, 'path' => $path, 'content' => $content, 'error' => $error ?? null]);
     }
 
-    #[Route('/projects/{id}/edit', name: 'project_edit', requirements: ['id' => '\d+'])]
-    public function edit(Project $project, Request $request): Response
+    #[Route('/projects/{id}/edit/{section}', name: 'project_edit', requirements: ['id' => '\d+'], methods: ['POST'])]
+    public function editSection(Project $project, string $section, Request $request): Response
     {
-        $form = $this->createForm(ProjectType::class, $project)->handleRequest($request);
+        $forms = $this->sectionForms($project);
+        $form = ($forms[$section] ?? throw $this->createNotFoundException())->handleRequest($request);
+
         if ($form->isSubmitted() && $form->isValid()) {
             $this->em->flush();
+            $this->addFlash('success', sprintf('%s saved.', ProjectType::SECTIONS[$section]));
 
-            return $this->redirectToRoute('project_show', ['id' => $project->getId()]);
+            return $this->redirect($this->generateUrl('project_show', ['id' => $project->getId()]).'#'.$section);
         }
 
-        return $this->render('project/form.html.twig', ['form' => $form, 'title' => 'Edit '.$project->getName()]);
+        return $this->renderShow($project, $forms, $section, Response::HTTP_UNPROCESSABLE_ENTITY);
+    }
+
+    /** @return array<string, FormInterface> */
+    private function sectionForms(Project $project): array
+    {
+        $forms = [];
+        foreach (array_keys(ProjectType::SECTIONS) as $section) {
+            $forms[$section] = $this->container->get('form.factory')->createNamed('project_'.$section, ProjectType::class, $project, [
+                'section' => $section,
+                'action' => $this->generateUrl('project_edit', ['id' => $project->getId(), 'section' => $section]),
+            ]);
+        }
+
+        return $forms;
+    }
+
+    /** @param array<string, FormInterface> $forms */
+    private function renderShow(Project $project, array $forms, ?string $editing, int $status = Response::HTTP_OK): Response
+    {
+        $views = array_map(static fn (FormInterface $f) => $f->createView(), $forms);
+        // After a rejected save the form keeps what was typed; the rest of the page shows what is stored.
+        $this->em->refresh($project);
+
+        return $this->render('project/show.html.twig', [
+            'project' => $project,
+            'files' => $this->files->list($project),
+            'sections' => ProjectType::SECTIONS,
+            'forms' => $views,
+            'editing' => $editing,
+        ], new Response(status: $status));
     }
 
     #[Route('/projects/{id}/tasks/new', name: 'task_new', requirements: ['id' => '\d+'])]
