@@ -1,0 +1,38 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}{{ company.name }} · Orchestra{% endblock %}
+
+{% block head %}
+    <style>
+        .company-layout { display: grid; grid-template-columns: minmax(0, 1fr) 22rem; gap: 2rem; align-items: start; }
+        @media (max-width: 52rem) { .company-layout { grid-template-columns: 1fr; } }
+    </style>
+{% endblock %}
+
+{% block body %}
+    {% set url = path('company_show') %}
+    <h1>{{ company.name }}</h1>
+    {% if not (company.mission or company.coreValues or company.goals or company.targets) %}
+        <p class="muted">Only the name is set. Fill in the rest yourself, or <a href="{{ path('agent_new', {template: 'business-consultant'}) }}">hire a business consultant</a> to help you define it.</p>
+    {% endif %}
+
+    <div class="company-layout">
+        <div>
+            {% for key in ['mission', 'goals', 'targets'] %}
+                {% embed '_section.html.twig' with {key: key, label: sections[key], value: attribute(company, key)} %}{% block view %}
+                    {% if value %}<div class="msg-markdown">{{ value|markdown }}</div>{% else %}<p class="empty">Not defined yet.</p>{% endif %}
+                {% endblock %}{% endembed %}
+            {% endfor %}
+        </div>
+
+        <aside>
+            {% embed '_section.html.twig' with {key: 'name', label: sections.name} %}{% block view %}
+                <p style="margin:0">{{ company.name }}</p>
+            {% endblock %}{% endembed %}
+
+            {% embed '_section.html.twig' with {key: 'coreValues', label: sections.coreValues} %}{% block view %}
+                {% if company.coreValues %}<div class="msg-markdown">{{ company.coreValues|markdown }}</div>{% else %}<p class="empty">Not defined yet.</p>{% endif %}
+            {% endblock %}{% endembed %}
+        </aside>
+    </div>
+{% endblock %}

@@ -1,0 +1,78 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}{{ agent.name }} · Orchestra{% endblock %}
+
+{% block head %}
+    <style>
+        .agent-layout { display: grid; grid-template-columns: minmax(0, 1fr) 22rem; gap: 2rem; align-items: start; }
+        @media (max-width: 52rem) { .agent-layout { grid-template-columns: 1fr; } }
+        .instructions { max-height: 32rem; overflow: auto; }
+        .agent-head { display: flex; align-items: baseline; gap: .75rem; flex-wrap: wrap; }
+        .agent-head h1 { margin-bottom: 0; }
+        .agent-sub { margin: .1rem 0 1.5rem; }
+    </style>
+{% endblock %}
+
+{% block body %}
+    {% set url = path('agent_show', {id: agent.id}) %}
+    <p class="muted"><a href="{{ path('agent_index') }}">&larr; Agents</a></p>
+    <div class="agent-head">
+        <h1>{{ agent.name }}</h1>
+        {% if not agent.human %}<a href="{{ path('conversation_new', {id: agent.id}) }}">Chat</a>{% endif %}
+    </div>
+    <p class="muted agent-sub">{{ agent.title }} · {{ runner.label }} · {{ agent.status.value }}</p>
+
+    <div class="agent-layout">
+        <div>
+            {% embed '_section.html.twig' with {key: 'responsibilities', label: sections.responsibilities} %}{% block view %}
+                {% if agent.responsibilities %}<p class="msg-body" style="margin:0">{{ agent.responsibilities }}</p>{% else %}<p class="empty">None yet.</p>{% endif %}
+            {% endblock %}{% endembed %}
+
+            {% if forms.instructions is defined %}
+                {% embed '_section.html.twig' with {key: 'instructions', label: sections.instructions} %}{% block view %}
+                    {% if agent.instructions %}<div class="msg-markdown instructions">{{ agent.instructions|markdown }}</div>{% else %}<p class="empty">No instructions.</p>{% endif %}
+                {% endblock %}{% endembed %}
+            {% endif %}
+        </div>
+
+        <aside>
+            {% embed '_section.html.twig' with {key: 'profile', label: sections.profile} %}{% block view %}
+                <dl class="props">
+                    <dt>Name</dt><dd>{{ agent.name }}</dd>
+                    <dt>Title</dt><dd>{{ agent.title }}</dd>
+                    <dt>Reports to</dt><dd>{% if agent.reportsTo %}<a href="{{ path('agent_show', {id: agent.reportsTo.id}) }}">{{ agent.reportsTo.name }}</a>{% else %}<span class="muted">nobody</span>{% endif %}</dd>
+                    {% if reports %}<dt>Reports</dt><dd>{% for r in reports %}<a href="{{ path('agent_show', {id: r.id}) }}">{{ r.name }}</a>{{ not loop.last ? ', ' }}{% endfor %}</dd>{% endif %}
+                    <dt>Hired</dt><dd>{{ agent.createdAt|date('Y-m-d') }}</dd>
+                </dl>
+            {% endblock %}{% endembed %}
+
+            {% if forms.settings is defined %}
+                {% embed '_section.html.twig' with {key: 'settings', label: sections.settings} %}{% block view %}
+                    <dl class="props">
+                        <dt>Harness</dt><dd>{{ runner.label }}</dd>
+                        {% for s in settings %}
+                            <dt>{{ s.label }}</dt>
+                            <dd>{% if s.value is null or s.value == '' %}<span class="empty">not set</span>{% else %}{{ s.value }}{% if s.default %} <span class="muted">(default)</span>{% endif %}{% endif %}</dd>
+                        {% endfor %}
+                    </dl>
+                {% endblock %}{% endembed %}
+            {% endif %}
+
+            {% if forms.skills is defined %}
+                {% embed '_section.html.twig' with {key: 'skills', label: sections.skills} %}{% block view %}
+                    {% if agent.skills is empty and agent.toolSkills is empty %}
+                        <p class="empty">No skills.</p>
+                    {% endif %}
+                    {% if agent.skills %}
+                        <ul class="chips">{% for key in agent.skills %}{% set s = skill_index[key] ?? null %}<li title="{{ s ? s.description : 'No longer installed' }}">{{ s ? s.name : key }} <span class="muted">{{ s ? s.plugin : 'missing' }}</span></li>{% endfor %}</ul>
+                    {% endif %}
+                    {% if agent.toolSkills %}
+                        <p class="muted" style="margin:.5rem 0 .25rem">Tools</p>
+                        <ul class="chips">{% for key in agent.toolSkills %}{% set s = tool_index[key] ?? null %}<li title="{{ s ? s.description : 'No longer installed' }}">{{ s ? s.name : key }} <span class="muted">{{ s ? s.plugin : 'missing' }}</span></li>{% endfor %}</ul>
+                    {% endif %}
+                {% endblock %}{% endembed %}
+            {% endif %}
+        </aside>
+    </div>
+
+{% endblock %}

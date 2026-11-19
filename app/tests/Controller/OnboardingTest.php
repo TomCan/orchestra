@@ -72,8 +72,8 @@ final class OnboardingTest extends WebTestCase
             'agent[adapterConfig][connection]' => (string) $connection->getId(),
             'agent[adapterConfig][model]' => 'llama3.1',
         ]);
-        self::assertResponseRedirects('/agents');
         $writer = $this->em->getRepository(Agent::class)->findOneBy(['name' => 'Writer']);
+        self::assertResponseRedirects('/agents/'.$writer->getId());
         self::assertSame($consultant->getId(), $writer->getReportsTo()->getId());
         self::assertSame(50, $writer->getAdapterConfig()['maxToolCalls']);
     }

@@ -53,6 +53,30 @@
             .msg-markdown blockquote, .artifact-preview blockquote { margin-left: 0; padding-left: 1rem; border-left: 3px solid #d0d7de; color: #59636e; }
             .flash.error { background: #ffebe9; }
             .card { border: 1px solid #d0d7de; border-radius: 8px; padding: 1rem; margin-bottom: 1rem; }
+            /* Settings pages: sections shown read-only, each switched in place to its own form (_section.html.twig). */
+            .section { position: relative; border-radius: 8px; padding: .5rem .75rem; margin: 0 -.75rem 1rem; transition: background .15s; scroll-margin-top: 1rem; }
+            .section:hover:not(.editing) { background: #f6f8fa; }
+            .section.editing { background: #f6f8fa; box-shadow: inset 0 0 0 1px #d0d7de; }
+            .section > header { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; }
+            .section h2 { margin: 0 0 .35rem; font-size: .75rem; text-transform: uppercase; letter-spacing: .03em; color: #59636e; }
+            .edit-link { font-size: .85rem; color: #59636e; text-decoration: none; opacity: 0; transition: opacity .15s; }
+            .section:hover .edit-link, .edit-link:focus-visible { opacity: 1; }
+            .edit-link:hover { color: #1f6feb; }
+            @media (hover: none) { .edit-link { opacity: 1; } }
+            .section.editing .edit-link, .section.editing .view, .section:not(.editing) .edit { display: none; }
+            .section .edit form div { margin-bottom: .75rem; }
+            .section .edit .actions { display: flex; gap: .5rem; align-items: center; margin: .25rem 0 .25rem; }
+            .section .edit button { padding: .25rem .75rem; }
+            .section .edit .cancel { font-size: .9rem; color: #59636e; }
+            .section .edit label:has(input[type=checkbox]) { font-weight: 400; }
+            .section .edit fieldset, .section .edit fieldset legend { border: 0; padding: 0; margin: 0; }
+            dl.props { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .3rem 1rem; margin: 0; font-size: .95rem; }
+            dl.props dt { color: #59636e; }
+            dl.props dd { margin: 0; overflow-wrap: anywhere; }
+            .chips { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: .35rem; }
+            .chips li { background: #eaeef2; border-radius: 999px; padding: .1rem .6rem; font-size: .85rem; }
+            .chips li .muted { font-size: .8rem; }
+            .empty { color: #59636e; font-style: italic; }
         </style>
     </head>
     <body>
@@ -62,7 +86,7 @@
             <a href="{{ path('agent_index') }}">Agents</a>
             <a href="{{ path('project_index') }}">Projects</a>
             <a href="{{ path('connection_index') }}">Connections</a>
-            <a href="{{ path('company_edit') }}">Company</a>
+            <a href="{{ path('company_show') }}">Company</a>
         </nav>
         {% for message in app.flashes('success') %}
             <div class="flash">{{ message }}</div>
@@ -71,5 +95,20 @@
             <div class="flash error">{{ message }}</div>
         {% endfor %}
         {% block body %}{% endblock %}
+        <script>
+            // Switch one section to its form in place; the links still work (server-side ?edit=) without this.
+            document.querySelectorAll('[data-section]').forEach((section) => {
+                const form = section.querySelector('.edit form');
+                const close = () => { section.classList.remove('editing'); form?.reset(); history.replaceState(null, '', location.pathname); };
+                section.querySelector('[data-edit]')?.addEventListener('click', (e) => {
+                    e.preventDefault();
+                    document.querySelectorAll('[data-section].editing').forEach((open) => open !== section && open.querySelector('[data-cancel]')?.click());
+                    section.classList.add('editing');
+                    section.querySelector('.edit input:not([type=hidden]), .edit textarea, .edit select')?.focus();
+                });
+                section.querySelector('[data-cancel]')?.addEventListener('click', (e) => { e.preventDefault(); close(); });
+                section.addEventListener('keydown', (e) => { if (e.key === 'Escape' && section.classList.contains('editing')) close(); });
+            });
+        </script>
     </body>
 </html>

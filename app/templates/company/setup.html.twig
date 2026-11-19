@@ -1,0 +1,9 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Company · Orchestra{% endblock %}
+
+{% block body %}
+    <h1>Set up your company</h1>
+    <p class="muted">Only the name is required. You can fill in the rest yourself now, or hire a business consultant agent afterwards to help you define it.</p>
+    {{ form(form, {attr: {class: 'settings'}}) }}
+{% endblock %}

@@ -10,8 +10,11 @@ use App\Form\AgentType;
 use App\Repository\AgentRepository;
 use App\Repository\CompanyRepository;
 use App\Runner\RunnerRegistry;
+use App\Skill\SkillRegistry;
+use App\Skill\ToolSkillRegistry;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
@@ -26,6 +29,8 @@ final class AgentController extends AbstractController
         private readonly AgentTemplates $templates,
         private readonly EntityManagerInterface $em,
         private readonly Onboarding $onboarding,
+        private readonly SkillRegistry $skills,
+        private readonly ToolSkillRegistry $toolSkills,
     ) {
     }
 
@@ -34,7 +39,7 @@ final class AgentController extends AbstractController
     {
         $company = $this->companies->current();
         if (!$company) {
-            return $this->redirectToRoute('company_edit');
+            return $this->redirectToRoute('company_show');
         }
 
         return $this->render('agent/index.html.twig', [
@@ -48,7 +53,7 @@ final class AgentController extends AbstractController
     public function chooseRunner(Request $request): Response
     {
         if (!$this->companies->current()) {
-            return $this->redirectToRoute('company_edit');
+            return $this->redirectToRoute('company_show');
         }
 
         return $this->render('agent/choose_runner.html.twig', [
@@ -80,10 +85,105 @@ final class AgentController extends AbstractController
         return $this->handleForm($request, $agent, $runner, 'Agent hired.', $this->templates->get((string) $request->query->get('template')));
     }
 
-    #[Route('/{id}/edit', name: 'agent_edit', requirements: ['id' => '\d+'])]
-    public function edit(Agent $agent, Request $request): Response
+    /** The agent's settings, read-only; each section can be switched to an inline form on its own. */
+    #[Route('/{id}', name: 'agent_show', requirements: ['id' => '\d+'], methods: ['GET'])]
+    public function show(Agent $agent, Request $request): Response
     {
-        return $this->handleForm($request, $agent, $this->runners->get($agent->getAdapter()), 'Agent saved.');
+        $forms = $this->sectionForms($agent);
+        $editing = $request->query->getString('edit');
+
+        return $this->renderShow($agent, $forms, isset($forms[$editing]) ? $editing : null);
+    }
+
+    #[Route('/{id}/edit/{section}', name: 'agent_edit', requirements: ['id' => '\d+'], methods: ['POST'])]
+    public function editSection(Agent $agent, string $section, Request $request): Response
+    {
+        $forms = $this->sectionForms($agent);
+        $form = ($forms[$section] ?? throw $this->createNotFoundException())->handleRequest($request);
+
+        if ($form->isSubmitted() && $form->isValid()) {
+            if ('settings' === $section) {
+                $agent->setAdapterConfig(array_filter($agent->getAdapterConfig(), static fn ($v) => null !== $v && '' !== $v));
+            }
+            $this->em->flush();
+            $this->addFlash('success', sprintf('%s saved.', AgentType::SECTIONS[$section]));
+
+            return $this->redirect($this->generateUrl('agent_show', ['id' => $agent->getId()]).'#'.$section);
+        }
+
+        return $this->renderShow($agent, $forms, $section, Response::HTTP_UNPROCESSABLE_ENTITY);
+    }
+
+    /**
+     * One small form per section that applies to this agent: humans are never run, so they have no instructions, skills or harness settings.
+     *
+     * @return array<string, FormInterface>
+     */
+    private function sectionForms(Agent $agent): array
+    {
+        $runner = $this->runners->get($agent->getAdapter());
+        $others = array_values(array_filter(
+            $this->agents->findByCompany($agent->getCompany()),
+            static fn (Agent $a) => $a !== $agent,
+        ));
+
+        $forms = [];
+        foreach (array_keys(AgentType::SECTIONS) as $section) {
+            if ($agent->isHuman() && \in_array($section, ['instructions', 'skills', 'settings'], true)) {
+                continue;
+            }
+            if ('settings' === $section && !$runner->configFields()) {
+                continue;
+            }
+            $form = $this->container->get('form.factory')->createNamed('agent_'.$section, AgentType::class, $agent, [
+                'runner' => $runner,
+                'reports_to_choices' => $others,
+                'section' => $section,
+                'action' => $this->generateUrl('agent_edit', ['id' => $agent->getId(), 'section' => $section]),
+            ]);
+            // A section without fields (e.g. no plugins installed, so no skills to pick) has nothing to edit.
+            if ($form->count() > 1) {
+                $forms[$section] = $form;
+            }
+        }
+
+        return $forms;
+    }
+
+    /** @param array<string, FormInterface> $forms */
+    private function renderShow(Agent $agent, array $forms, ?string $editing, int $status = Response::HTTP_OK): Response
+    {
+        $runner = $this->runners->get($agent->getAdapter());
+        $config = $agent->getAdapterConfig();
+        $settings = [];
+        foreach ($runner->configFields() as $field) {
+            $value = $config[$field->name] ?? null;
+            if ('choice' === $field->type && null !== $value) {
+                $value = array_search((string) $value, array_map('strval', $field->choices), true) ?: $value;
+            }
+            $settings[] = ['label' => $field->label, 'value' => $value ?? $field->default, 'default' => null === ($config[$field->name] ?? null)];
+        }
+
+        $skillNames = [];
+        foreach ($this->skills->all() as $skill) {
+            $skillNames[$skill->key] = $skill;
+        }
+        $toolNames = [];
+        foreach ($this->toolSkills->all() as $skill) {
+            $toolNames[$skill->key] = $skill;
+        }
+
+        return $this->render('agent/show.html.twig', [
+            'agent' => $agent,
+            'runner' => $runner,
+            'sections' => AgentType::SECTIONS,
+            'forms' => array_map(static fn (FormInterface $f) => $f->createView(), $forms),
+            'editing' => $editing,
+            'settings' => $settings,
+            'skill_index' => $skillNames,
+            'tool_index' => $toolNames,
+            'reports' => array_values(array_filter($this->agents->findByCompany($agent->getCompany()), static fn (Agent $a) => $a->getReportsTo() === $agent)),
+        ], new Response(status: $status));
     }
 
     private function handleForm(Request $request, Agent $agent, \App\Runner\AgentRunner $runner, string $message, ?AgentTemplate $template = null): Response
@@ -109,7 +209,7 @@ final class AgentController extends AbstractController
                 return $this->redirectToRoute('task_show', ['id' => $task->getId()]);
             }
 
-            return $this->redirectToRoute('agent_index');
+            return $this->redirectToRoute('agent_show', ['id' => $agent->getId()]);
         }
 
         return $this->render('agent/form.html.twig', ['form' => $form, 'agent' => $agent, 'runner' => $runner]);

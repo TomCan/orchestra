@@ -41,7 +41,7 @@ final class ProjectController extends AbstractController
 
         return $company
             ? $this->render('project/index.html.twig', ['projects' => $this->projects->findByCompany($company)])
-            : $this->redirectToRoute('company_edit');
+            : $this->redirectToRoute('company_show');
     }
 
     #[Route('/projects/new', name: 'project_new')]

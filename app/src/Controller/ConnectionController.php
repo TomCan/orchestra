@@ -36,7 +36,7 @@ final class ConnectionController extends AbstractController
     {
         $company = $this->companies->current();
         if (!$company) {
-            return $this->redirectToRoute('company_edit');
+            return $this->redirectToRoute('company_show');
         }
 
         $connections = $this->connections->findByCompany($company);

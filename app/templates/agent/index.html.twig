@@ -21,12 +21,12 @@
             <tr><th>Name</th><th>Title</th><th>Reports to</th><th>Harness</th><th>Status</th><th></th></tr>
             {% for agent in agents %}
                 <tr>
-                    <td>{{ agent.name }}</td>
+                    <td><a href="{{ path('agent_show', {id: agent.id}) }}">{{ agent.name }}</a></td>
                     <td>{{ agent.title }}</td>
                     <td>{{ agent.reportsTo ? agent.reportsTo.name : '—' }}</td>
                     <td>{{ agent.adapter }}{% if agent.adapterConfig.model|default %} <span class="muted">· {{ agent.adapterConfig.model }}</span>{% endif %}</td>
                     <td>{{ agent.status.value }}</td>
-                    <td>{% if not agent.human %}<a href="{{ path('conversation_new', {id: agent.id}) }}">Chat</a> · {% endif %}<a href="{{ path('agent_edit', {id: agent.id}) }}">Edit</a></td>
+                    <td>{% if not agent.human %}<a href="{{ path('conversation_new', {id: agent.id}) }}">Chat</a> · {% endif %}<a href="{{ path('agent_show', {id: agent.id}) }}">View</a></td>
                 </tr>
             {% endfor %}
         </table>

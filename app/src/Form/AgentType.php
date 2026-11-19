@@ -22,9 +22,20 @@ use Symfony\Component\Validator\Constraints\NotBlank;
 
 /**
  * The adapter settings sub-form is generated from the runner's config fields.
+ *
+ * With the `section` option the form holds only that group of fields, so the agent page can edit one section in place.
  */
 final class AgentType extends AbstractType
 {
+    /** Section key => heading, in page order. */
+    public const array SECTIONS = [
+        'profile' => 'Profile',
+        'responsibilities' => 'Responsibilities',
+        'instructions' => 'Instructions',
+        'skills' => 'Skills',
+        'settings' => 'Harness settings',
+    ];
+
     public function __construct(private readonly SkillRegistry $skills, private readonly ToolSkillRegistry $toolSkills)
     {
     }
@@ -33,22 +44,40 @@ final class AgentType extends AbstractType
     {
         /** @var AgentRunner $runner */
         $runner = $options['runner'];
+        $section = $options['section'];
+        $in = static fn (string $s): bool => null === $section || $s === $section;
 
-        $builder
-            ->add('name', TextType::class)
-            ->add('title', TextType::class, ['help' => 'Job title in the org chart'])
-            ->add('responsibilities', TextareaType::class, ['attr' => ['rows' => 3], 'help' => 'What work should be routed to this agent? Delegation is based on this text.'])
-            ->add('instructions', TextareaType::class, ['required' => false, 'empty_data' => '', 'attr' => ['rows' => 14], 'help' => 'Markdown system instructions'])
-            ->add('reportsTo', EntityType::class, [
-                'class' => Agent::class,
-                'choices' => $options['reports_to_choices'],
-                'choice_label' => static fn (Agent $a) => sprintf('%s (%s)', $a->getName(), $a->getTitle()),
-                'required' => false,
-                'placeholder' => '— nobody (top of the org chart) —',
-                'label' => 'Reports to',
-            ])
-        ;
+        if ($in('profile')) {
+            $builder
+                ->add('name', TextType::class, ['empty_data' => ''])
+                ->add('title', TextType::class, ['empty_data' => '', 'help' => 'Job title in the org chart'])
+                ->add('reportsTo', EntityType::class, [
+                    'class' => Agent::class,
+                    'choices' => $options['reports_to_choices'],
+                    'choice_label' => static fn (Agent $a) => sprintf('%s (%s)', $a->getName(), $a->getTitle()),
+                    'required' => false,
+                    'placeholder' => '— nobody (top of the org chart) —',
+                    'label' => 'Reports to',
+                ])
+            ;
+        }
+        if ($in('responsibilities')) {
+            $builder->add('responsibilities', TextareaType::class, ['empty_data' => '', 'attr' => ['rows' => 3], 'help' => 'What work should be routed to this agent? Delegation is based on this text.']);
+        }
+        if ($in('instructions')) {
+            $builder->add('instructions', TextareaType::class, ['required' => false, 'empty_data' => '', 'attr' => ['rows' => 14], 'help' => 'Markdown system instructions']);
+        }
+        if ($in('skills')) {
+            $this->addSkills($builder);
+        }
+        if ($in('settings')) {
+            $this->addSettings($builder, $runner);
+        }
+        $builder->add('save', SubmitType::class, ['label' => 'Save']);
+    }
 
+    private function addSkills(FormBuilderInterface $builder): void
+    {
         $skillChoices = [];
         foreach ($this->skills->all() as $skill) {
             $skillChoices[sprintf('%s (%s)', $skill->name, $skill->plugin)] = $skill->key;
@@ -78,6 +107,10 @@ final class AgentType extends AbstractType
             ]);
         }
 
+    }
+
+    private function addSettings(FormBuilderInterface $builder, AgentRunner $runner): void
+    {
         $config = $builder->create('adapterConfig', FormType::class, ['label' => $runner->label().' settings']);
         foreach ($runner->configFields() as $field) {
             $constraints = $field->required ? [new NotBlank()] : [];
@@ -99,13 +132,13 @@ final class AgentType extends AbstractType
             }
             $event->getForm()->get('adapterConfig')->setData($current);
         });
-        $builder->add('save', SubmitType::class, ['label' => 'Save']);
     }
 
     public function configureOptions(OptionsResolver $resolver): void
     {
         $resolver->setRequired(['runner', 'reports_to_choices']);
         $resolver->setAllowedTypes('runner', AgentRunner::class);
-        $resolver->setDefaults(['data_class' => Agent::class, 'reports_to_choices' => []]);
+        $resolver->setDefaults(['data_class' => Agent::class, 'reports_to_choices' => [], 'section' => null]);
+        $resolver->setAllowedValues('section', [null, ...array_keys(self::SECTIONS)]);
     }
 }

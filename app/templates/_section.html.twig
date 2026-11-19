@@ -1,0 +1,24 @@
+{#
+    A section of a settings page: read-only view, switched in place to its own small form.
+    Expects `key`, `label`, `forms` (key => form view), `editing` (open section key or null) and `url` (the page itself).
+    Fill the `view` block. Behaviour lives in base.html.twig; without JavaScript the Edit link opens the section server-side.
+#}
+{% set form = forms[key] ?? null %}
+<section class="section{{ editing == key ? ' editing' : '' }}" id="{{ key }}" data-section>
+    <header>
+        <h2>{{ label }}</h2>
+        {% if form %}<a class="edit-link" href="{{ url }}?edit={{ key }}#{{ key }}" data-edit>Edit</a>{% endif %}
+    </header>
+    <div class="view">{% block view %}{% endblock %}</div>
+    {% if form %}
+        <div class="edit">
+            {{ form_start(form) }}
+                {% for child in form %}{% if child.vars.name != 'save' %}{{ form_row(child) }}{% endif %}{% endfor %}
+                <div class="actions">
+                    {{ form_widget(form.save) }}
+                    <a class="cancel" href="{{ url }}#{{ key }}" data-cancel>Cancel</a>
+                </div>
+            {{ form_end(form) }}
+        </div>
+    {% endif %}
+</section>
