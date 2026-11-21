@@ -77,6 +77,15 @@
             .chips li { background: #eaeef2; border-radius: 999px; padding: .1rem .6rem; font-size: .85rem; }
             .chips li .muted { font-size: .8rem; }
             .empty { color: #59636e; font-style: italic; }
+            .steps { list-style: none; display: flex; gap: 1.5rem; padding: 0; margin: 0 0 1rem; counter-reset: step; font-size: .875rem; color: #59636e; }
+            .steps li { counter-increment: step; }
+            .steps li::before { content: counter(step) ". "; }
+            .steps li.current { color: #1f6feb; font-weight: 600; }
+            .steps li.done { color: #1a7f37; }
+            details.advanced { margin-bottom: 1rem; }
+            details.advanced > summary { display: inline-block; cursor: pointer; color: #1f6feb; margin-bottom: 1rem; }
+            details.advanced > summary::before { content: "▸ "; }
+            details.advanced[open] > summary::before { content: "▾ "; }
         </style>
     </head>
     <body>

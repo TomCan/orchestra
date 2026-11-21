@@ -38,7 +38,7 @@ final class ConnectionController extends AbstractController
     {
         $company = $this->companies->current();
         if (!$company) {
-            return $this->redirectToRoute('company_show');
+            return $this->redirectToRoute('onboarding');
         }
 
         $connections = $this->connections->findByCompany($company);
@@ -60,9 +60,7 @@ final class ConnectionController extends AbstractController
         // Presets describe inference services, so they only apply to the endpoint settings.
         $preset = $connection->hasEndpoint() ? $this->presets->get($request->query->getString('preset')) : null;
         if ($preset) {
-            $connection->setPreset($preset->key)->setType($preset->type)->setName($preset->label)->setBaseUrl($preset->baseUrl)
-                ->setApiKey($preset->apiKeyVariable ? '${'.$preset->apiKeyVariable.'}' : null)
-                ->setAuthHeader($preset->authHeader)->setAuthScheme($preset->authScheme);
+            $preset->applyTo($connection);
         }
 
         $form = $this->createForm(ConnectionType::class, $connection)->handleRequest($request);

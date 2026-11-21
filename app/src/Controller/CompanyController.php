@@ -21,13 +21,13 @@ final class CompanyController extends AbstractController
     ) {
     }
 
-    /** The company, read-only with each section editable in place; before there is one, the setup form. */
+    /** The company, read-only with each section editable in place; before there is one, the onboarding wizard. */
     #[Route('', name: 'company_show')]
     public function show(Request $request): Response
     {
         $company = $this->companies->current();
         if (!$company) {
-            return $this->setup($request);
+            return $this->redirectToRoute('onboarding');
         }
 
         $forms = $this->sectionForms($company);
@@ -53,8 +53,13 @@ final class CompanyController extends AbstractController
         return $this->renderShow($company, $forms, $section, Response::HTTP_UNPROCESSABLE_ENTITY);
     }
 
-    private function setup(Request $request): Response
+    /** Manual setup, for owners who skip the onboarding wizard. */
+    #[Route('/setup', name: 'company_setup')]
+    public function setup(Request $request): Response
     {
+        if ($this->companies->current()) {
+            return $this->redirectToRoute('company_show');
+        }
         $company = new Company();
         $form = $this->createForm(CompanyType::class, $company)->handleRequest($request);
         if ($form->isSubmitted() && $form->isValid()) {

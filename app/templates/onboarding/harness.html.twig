@@ -1,0 +1,17 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Your AI · Orchestra{% endblock %}
+
+{% block body %}
+    {% include 'onboarding/_steps.html.twig' %}
+    <h1>Nice to meet you, {{ owner.name }}</h1>
+    <p>You're in the org chart now, as the owner. Next, let's give you a team. Agents need something to think with, so first hook up your AI: choose the harness your agents run on. Next you'll connect it to your account or model provider, and then your consultant can get to work.</p>
+    {% for key, runner in harnesses %}
+        <div class="card">
+            <strong>{{ runner.label }}</strong>
+            <p class="muted">{{ runner.connectionHelp }}</p>
+            <p><a class="btn" href="{{ path('onboarding_connection', {harness: key}) }}">Use {{ runner.label }}</a></p>
+        </div>
+    {% endfor %}
+    <p class="muted">Rather do it yourself? <a href="{{ path('agent_new') }}">Add an agent manually</a>.</p>
+{% endblock %}

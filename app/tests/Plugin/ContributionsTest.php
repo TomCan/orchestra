@@ -56,7 +56,7 @@ final class ContributionsTest extends KernelTestCase
         $templates = static::getContainer()->get(AgentTemplates::class);
 
         $consultant = $templates->get('business-consultant');
-        self::assertSame('Consultant', $consultant->name);
+        self::assertSame('Ed Visor', $consultant->name);
         self::assertSame('Define the company', $consultant->kickoffTitle);
         self::assertStringStartsWith('You are the business consultant', $consultant->instructions);
 

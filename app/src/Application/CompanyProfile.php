@@ -33,9 +33,16 @@ final class CompanyProfile
     /**
      * Only the given (non-null) fields are changed.
      */
-    public function update(?string $mission = null, ?string $values = null, ?string $goals = null, ?string $targets = null): string
+    public function update(?string $mission = null, ?string $values = null, ?string $goals = null, ?string $targets = null, ?string $name = null): string
     {
         $company = $this->company();
+        if (null !== $name) {
+            $name = trim($name);
+            if ('' === $name || mb_strlen($name) > 120) {
+                throw new \InvalidArgumentException('The company name must be 1 to 120 characters.');
+            }
+            $company->setName($name);
+        }
         null === $mission || $company->setMission($mission);
         null === $values || $company->setCoreValues($values);
         null === $goals || $company->setGoals($goals);

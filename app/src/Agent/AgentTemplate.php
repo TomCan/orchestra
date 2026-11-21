@@ -2,6 +2,8 @@
 
 namespace App\Agent;
 
+use App\Entity\Agent;
+
 /**
  * A pre-filled agent for the hire form. Still an ordinary agent once created.
  */
@@ -20,5 +22,12 @@ final readonly class AgentTemplate
         /** @var list<string> keys of skills assigned to agents hired from this template */
         public array $skills = [],
     ) {
+    }
+
+    /** Pre-fills the agent's profile with this template; the agent stays an ordinary one. */
+    public function applyTo(Agent $agent): Agent
+    {
+        return $agent->setName($this->name)->setTitle($this->title)
+            ->setResponsibilities($this->responsibilities)->setInstructions($this->instructions)->setSkills($this->skills);
     }
 }

@@ -39,7 +39,7 @@ final class AgentController extends AbstractController
     {
         $company = $this->companies->current();
         if (!$company) {
-            return $this->redirectToRoute('company_show');
+            return $this->redirectToRoute('onboarding');
         }
 
         return $this->render('agent/index.html.twig', [
@@ -53,7 +53,7 @@ final class AgentController extends AbstractController
     public function chooseRunner(Request $request): Response
     {
         if (!$this->companies->current()) {
-            return $this->redirectToRoute('company_show');
+            return $this->redirectToRoute('onboarding');
         }
 
         return $this->render('agent/choose_runner.html.twig', [
@@ -78,8 +78,7 @@ final class AgentController extends AbstractController
         $agent->setAdapterConfig($defaults);
 
         if ($template = $this->templates->get((string) $request->query->get('template'))) {
-            $agent->setName($template->name)->setTitle($template->title)
-                ->setResponsibilities($template->responsibilities)->setInstructions($template->instructions)->setSkills($template->skills);
+            $template->applyTo($agent);
         }
 
         return $this->handleForm($request, $agent, $runner, 'Agent hired.', $this->templates->get((string) $request->query->get('template')));

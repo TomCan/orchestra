@@ -1,0 +1,24 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Connection · Orchestra{% endblock %}
+
+{% block body %}
+    {% include 'onboarding/_steps.html.twig' %}
+    <h1>Connect {{ runner.label }}</h1>
+    <p class="muted">{{ runner.connectionHelp }}</p>
+    {% if existing is not empty %}
+        <div class="card">
+            <strong>Use a connection you already made</strong>
+            <p>{% for connection in existing %}<a class="btn secondary" href="{{ path('onboarding_consultant', {id: connection.id}) }}">{{ connection.name }}</a> {% endfor %}</p>
+        </div>
+    {% endif %}
+    {% if presets is not empty %}
+        <div class="card">
+            <strong>Start from a preset</strong>
+            <p>{% for p in presets %}<a class="btn secondary" href="{{ path('onboarding_connection', {harness: harness, preset: p.key}) }}">{{ p.label }}</a> {% endfor %}</p>
+        </div>
+    {% endif %}
+    {% if preset %}<p class="muted">Preset: {{ preset.label }}. <a href="{{ path('onboarding_connection', {harness: harness}) }}">Choose another</a></p>{% endif %}
+    {{ form(form, {attr: {class: 'settings'}}) }}
+    <p class="muted"><a href="{{ path('onboarding') }}">Back</a></p>
+{% endblock %}

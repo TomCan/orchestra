@@ -9,9 +9,9 @@
     {% if agents is empty %}
         <div class="card">
             <h2>Hire your first agent</h2>
-            <p>Define the company yourself, or let a business consultant agent interview you about mission, values, goals and targets, and propose the team.</p>
+            <p>Define the company yourself, or let a business consultant agent interview you about mission, values, goals and targets, and hire the first team.</p>
             <p>
-                <a class="btn" href="{{ path('agent_new', {template: 'business-consultant'}) }}">Hire a business consultant</a>
+                <a class="btn" href="{{ path('onboarding') }}">Onboard a business consultant</a>
                 <a class="btn secondary" href="{{ path('agent_new') }}">Add an agent manually</a>
             </p>
         </div>

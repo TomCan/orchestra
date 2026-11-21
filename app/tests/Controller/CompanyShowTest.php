@@ -24,9 +24,12 @@ final class CompanyShowTest extends WebTestCase
         $tool->createSchema($metadata);
     }
 
-    public function testWithoutACompanyShowsTheSetupForm(): void
+    public function testWithoutACompanyLeadsToOnboardingAndOffersManualSetup(): void
     {
-        $crawler = $this->client->request('GET', '/company');
+        $this->client->request('GET', '/company');
+        self::assertResponseRedirects('/onboarding');
+
+        $crawler = $this->client->request('GET', '/company/setup');
 
         self::assertResponseIsSuccessful();
         self::assertSelectorTextContains('h1', 'Set up your company');

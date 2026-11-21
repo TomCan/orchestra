@@ -1,0 +1,13 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Welcome · Orchestra{% endblock %}
+
+{% block body %}
+    {% include 'onboarding/_steps.html.twig' %}
+    <h1>Welcome to Orchestra</h1>
+    <p>Orchestra lets you run a company of AI agents. Each agent has a role, responsibilities and someone it reports to, just like people in an organisation. You bring a question or a piece of work to the top, and it gets delegated down to whoever is best placed to do it.</p>
+    <p>We'll guide you through setting up your company. You won't have to design it alone: your first hire is a business consultant who interviews you about what the company is for and how you'll measure success, then helps you hire the first team.</p>
+    <p>Every company starts with you, at the top of the org chart.</p>
+    {{ form(form) }}
+    <p class="muted">Rather do it all yourself? <a href="{{ path('company_setup') }}">Skip and set up the company manually</a>.</p>
+{% endblock %}

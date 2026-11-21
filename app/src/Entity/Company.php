@@ -13,6 +13,9 @@ use Symfony\Component\Validator\Constraints as Assert;
 #[ORM\Entity(repositoryClass: CompanyRepository::class)]
 class Company
 {
+    /** Name of a company created by the onboarding wizard, until the consultant and the owner agree on one. */
+    public const string UNNAMED = 'New company';
+
     #[ORM\Id]
     #[ORM\GeneratedValue]
     #[ORM\Column]

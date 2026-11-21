@@ -1,0 +1,5 @@
+<ol class="steps">
+    {% for label in ['You', 'Harness', 'Connection', 'Consultant'] %}
+        <li{% if loop.index == step %} class="current"{% elseif loop.index < step %} class="done"{% endif %}>{{ label }}</li>
+    {% endfor %}
+</ol>

@@ -1,0 +1,28 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Consultant · Orchestra{% endblock %}
+
+{% block body %}
+    {% include 'onboarding/_steps.html.twig' %}
+    <h1>Hire the {{ template.label|lower }} <span class="muted">· {{ runner.label }}</span></h1>
+    <p>Everything is ready: give your consultant a name and save. They start the onboarding interview right away, on connection <strong>{{ connection.name }}</strong>.</p>
+    {{ form_start(form, {attr: {class: 'settings'}}) }}
+        {{ form_row(form.name) }}
+        {{ form_row(form.title) }}
+        {# A setting that must be filled in and has no default (e.g. the model of a native agent) cannot hide under Advanced. #}
+        {% for field in form.adapterConfig %}
+            {% if field.vars.required and field.vars.value is empty %}{{ form_row(field) }}{% endif %}
+        {% endfor %}
+        <details class="advanced"{% if form.vars.submitted and not form.vars.valid %} open{% endif %}>
+            <summary>Advanced</summary>
+            {{ form_row(form.reportsTo) }}
+            {{ form_row(form.responsibilities) }}
+            {{ form_row(form.instructions) }}
+            {% if form.skills is defined %}{{ form_row(form.skills) }}{% endif %}
+            {% if form.toolSkills is defined %}{{ form_row(form.toolSkills) }}{% endif %}
+            {{ form_row(form.adapterConfig) }}
+        </details>
+        {{ form_row(form.save) }}
+    {{ form_end(form) }}
+    <p class="muted"><a href="{{ path('onboarding_connection', {harness: connection.harness}) }}">Back</a></p>
+{% endblock %}

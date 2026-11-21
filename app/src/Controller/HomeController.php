@@ -12,6 +12,6 @@ final class HomeController extends AbstractController
     #[Route('/', name: 'home')]
     public function __invoke(CompanyRepository $companies): Response
     {
-        return $this->redirectToRoute($companies->current() ? 'agent_index' : 'company_show');
+        return $this->redirectToRoute($companies->current() ? 'agent_index' : 'onboarding');
     }
 }
