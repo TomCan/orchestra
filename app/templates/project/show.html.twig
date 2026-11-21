@@ -7,7 +7,6 @@
         .project-layout { display: grid; grid-template-columns: minmax(0, 1fr) 22rem; gap: 2rem; align-items: start; }
         @media (max-width: 52rem) { .project-layout { grid-template-columns: 1fr; } }
         .project-layout h2.list { margin-top: 0; }
-        pre.permissions { margin: 0; padding: .5rem .75rem; background: #eaeef2; border-radius: 6px; font-size: .85rem; overflow: auto; }
     </style>
 {% endblock %}
 
@@ -65,10 +64,6 @@
                 <dt>Key</dt><dd>{{ project.key }} <span class="muted">· tasks are {{ project.key }}-1, {{ project.key }}-2, …</span></dd>
                 <dt>Tasks</dt><dd>{{ project.tasks|length }}</dd>
             </dl>
-        {% endblock %}{% endembed %}
-
-        {% embed '_section.html.twig' with {key: 'permissions', label: sections.permissions} %}{% block view %}
-            {% if project.permissions %}<pre class="permissions">{{ project.permissions }}</pre>{% else %}<p class="empty">None beyond each agent's role profile.</p>{% endif %}
         {% endblock %}{% endembed %}
     </aside>
     </div>

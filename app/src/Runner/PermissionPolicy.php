@@ -2,13 +2,12 @@
 
 namespace App\Runner;
 
-use App\Entity\Project;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 /**
  * Builds the Claude Code permission settings for a run from JSON files in config/permissions:
- * base.json and roles/<profile>.json, plus the overrides stored on the project. Rules are merged
- * (union); Claude Code itself lets any deny rule beat an allow rule.
+ * base.json and roles/<profile>.json. Rules are merged (union); Claude Code itself lets any deny
+ * rule beat an allow rule.
  */
 final class PermissionPolicy
 {
@@ -36,14 +35,11 @@ final class PermissionPolicy
     /**
      * @return array{permissions: array{allow: list<string>, deny: list<string>, additionalDirectories: list<string>}}
      */
-    public function settings(?string $profile, ?Project $project = null): array
+    public function settings(?string $profile): array
     {
         $layers = [$this->read($this->dir.'/base.json')];
         if (null !== $profile && '' !== $profile) {
             $layers[] = $this->read($this->dir.'/roles/'.$this->safeName($profile).'.json', required: true);
-        }
-        if (null !== $project?->getPermissions()) {
-            $layers[] = json_decode($project->getPermissions(), true, flags: JSON_THROW_ON_ERROR);
         }
 
         $merged = ['allow' => [], 'deny' => [], 'additionalDirectories' => []];
@@ -54,42 +50,6 @@ final class PermissionPolicy
         }
 
         return ['permissions' => $merged];
-    }
-
-    /**
-     * @return string|null an error message when the project overrides are not valid, null when fine or empty
-     */
-    public static function validateOverrides(?string $json): ?string
-    {
-        if (null === $json || '' === trim($json)) {
-            return null;
-        }
-        try {
-            $data = json_decode($json, true, flags: JSON_THROW_ON_ERROR);
-        } catch (\JsonException $e) {
-            return 'Not valid JSON: '.$e->getMessage();
-        }
-        if (!\is_array($data) || array_is_list($data) && [] !== $data) {
-            return 'Expected a JSON object like {"allow": [], "deny": [], "additionalDirectories": []}.';
-        }
-        foreach ($data as $key => $values) {
-            if (!\in_array($key, ['allow', 'deny', 'additionalDirectories'], true)) {
-                return sprintf('Unknown key "%s"; use allow, deny and additionalDirectories.', $key);
-            }
-            if (!\is_array($values) || !array_is_list($values) || array_filter($values, static fn ($v) => !\is_string($v) || '' === trim($v))) {
-                return sprintf('"%s" must be a list of non-empty strings.', $key);
-            }
-            if ('additionalDirectories' === $key) {
-                continue;
-            }
-            foreach ($values as $rule) {
-                if (!preg_match('/^\w+(\(.+\))?$/', $rule)) {
-                    return sprintf('"%s" is not a valid rule in "%s"; use Tool or Tool(specifier), e.g. Bash(composer:*).', $rule, $key);
-                }
-            }
-        }
-
-        return null;
     }
 
     private function safeName(string $name): string

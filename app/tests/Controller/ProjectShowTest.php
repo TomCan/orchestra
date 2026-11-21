@@ -39,10 +39,10 @@ final class ProjectShowTest extends WebTestCase
         self::assertSelectorTextContains('#description .view', 'Ship it');
         self::assertCount(0, $crawler->filter('section.editing'));
         self::assertCount(1, $crawler->filter('form[name=project_details] #project_details_key'));
-        self::assertCount(0, $crawler->filter('form[name=project_details] #project_details_permissions'), 'a section form only holds its own fields');
+        self::assertCount(0, $crawler->filter('form[name=project_details] #project_details_description'), 'a section form only holds its own fields');
 
-        $crawler = $this->client->request('GET', '/projects/'.$this->project->getId().'?edit=permissions');
-        self::assertSame('permissions', $crawler->filter('section.editing')->attr('id'));
+        $crawler = $this->client->request('GET', '/projects/'.$this->project->getId().'?edit=description');
+        self::assertSame('description', $crawler->filter('section.editing')->attr('id'));
     }
 
     public function testSavingOneSectionLeavesTheOthersAlone(): void
@@ -69,14 +69,5 @@ final class ProjectShowTest extends WebTestCase
         self::assertSelectorTextSame('h1', 'LAUNCH Launch');
         $this->em->clear();
         self::assertSame('LAUNCH', $this->em->find(Project::class, $this->project->getId())->getKey());
-    }
-
-    public function testInvalidPermissionsJsonIsRejected(): void
-    {
-        $crawler = $this->client->request('GET', '/projects/'.$this->project->getId());
-        $this->client->submit($crawler->filter('form[name=project_permissions]')->form(['project_permissions[permissions]' => '{nope']));
-
-        self::assertResponseStatusCodeSame(422);
-        self::assertSelectorExists('section#permissions.editing .form-error-message, section#permissions.editing li');
     }
 }

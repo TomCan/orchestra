@@ -5,7 +5,6 @@ namespace App\Tests\Runner;
 use App\Entity\Agent;
 use App\Entity\Company;
 use App\Entity\Connection;
-use App\Entity\Project;
 use App\Repository\ConnectionRepository;
 use App\Runner\ClaudeCodeRunner;
 use App\Runner\PermissionPolicy;
@@ -125,33 +124,6 @@ final class ClaudeCodeRunnerTest extends TestCase
         $allow = json_decode($command[array_search('--settings', $command, true) + 1], true)['permissions']['allow'];
         self::assertContains('mcp__skill-web-search', $allow);
         self::assertNotContains('mcp__skill-web-unassigned', $allow);
-    }
-
-    public function testProjectOverridesAreMergedIntoThePolicy(): void
-    {
-        $dir = sys_get_temp_dir().'/perm-'.uniqid();
-        mkdir($dir.'/roles', 0777, true);
-        file_put_contents($dir.'/roles/dev.json', '{"allow":["Read"],"deny":["Bash"]}');
-        $project = (new Project(new Company()))->setPermissions('{"allow":["Bash(make:*)"],"additionalDirectories":["/srv/shared"]}');
-
-        $policy = new PermissionPolicy($dir);
-
-        self::assertSame(['Read'], $policy->settings('dev')['permissions']['allow']);
-        $merged = $policy->settings('dev', $project)['permissions'];
-        self::assertSame(['Read', 'Bash(make:*)'], $merged['allow']);
-        self::assertSame(['Bash'], $merged['deny']);
-        self::assertSame(['/srv/shared'], $merged['additionalDirectories']);
-    }
-
-    public function testValidatesProjectOverrides(): void
-    {
-        self::assertNull(PermissionPolicy::validateOverrides(null));
-        self::assertNull(PermissionPolicy::validateOverrides('{"deny":["Bash"]}'));
-        self::assertStringContainsString('Not valid JSON', PermissionPolicy::validateOverrides('{oops'));
-        self::assertStringContainsString('not a valid rule', PermissionPolicy::validateOverrides('{"allow":["Bash:(composer:*)"]}'));
-        self::assertNull(PermissionPolicy::validateOverrides('{"allow":["Bash(composer:*)","mcp__orchestra","Read"]}'));
-        self::assertStringContainsString('Unknown key', PermissionPolicy::validateOverrides('{"allowed":[]}'));
-        self::assertStringContainsString('list of non-empty strings', PermissionPolicy::validateOverrides('{"allow":"Read"}'));
     }
 
     public function testStreamsProgressAndReadsTheFinalResult(): void

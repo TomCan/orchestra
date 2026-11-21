@@ -91,7 +91,7 @@ final class ClaudeCodeRunner implements UsesConnections
         ]];
 
         // Passed inline (not written into the working directory) so the agent cannot edit its own permissions.
-        $settings = $this->permissions->settings($config['permissionProfile'] ?? self::DEFAULT_PROFILE, $context->project);
+        $settings = $this->permissions->settings($config['permissionProfile'] ?? self::DEFAULT_PROFILE);
 
         // Tool skills the owner assigned to this agent: their servers are added and their tools allowed.
         foreach ($this->toolSkills->resolve($context->agent->getToolSkills()) as $skill) {

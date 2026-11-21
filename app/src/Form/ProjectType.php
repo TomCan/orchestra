@@ -20,7 +20,6 @@ final class ProjectType extends AbstractType
     public const array SECTIONS = [
         'details' => 'Details',
         'description' => 'Description',
-        'permissions' => 'Permissions',
     ];
 
     public function buildForm(FormBuilderInterface $builder, array $options): void
@@ -37,13 +36,6 @@ final class ProjectType extends AbstractType
         }
         if (null === $section || 'description' === $section) {
             $builder->add('description', TextareaType::class, $label() + ['required' => false, 'attr' => ['rows' => 5], 'help' => 'What is this project for, and when is it done?']);
-        }
-        if (null === $section || 'permissions' === $section) {
-            $builder->add('permissions', TextareaType::class, $label() + [
-                'required' => false,
-                'attr' => ['rows' => 8, 'spellcheck' => 'false', 'placeholder' => "{\n  \"allow\": [\"Bash(make:*)\"],\n  \"deny\": [\"Edit(./**/migrations/**)\"],\n  \"additionalDirectories\": []\n}"],
-                'help' => 'Optional extra Claude Code permissions for agents working on this project, merged on top of their role profile. JSON with allow, deny and additionalDirectories lists; a deny rule always wins.',
-            ]);
         }
         $builder->add('save', SubmitType::class, ['label' => 'Save']);
     }
