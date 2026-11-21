@@ -107,6 +107,8 @@ final class ClaudeCodeRunner implements UsesConnections
             'claude', '-p',
             // One JSON event per line, so progress can be reported while the agent works.
             '--output-format', 'stream-json', '--verbose',
+            // Also the reply's text as it is generated (stream_event), so the page can show it being written.
+            '--include-partial-messages',
             '--append-system-prompt', $context->systemPrompt,
             '--mcp-config', $mcpConfig,
             '--strict-mcp-config',
@@ -221,6 +223,11 @@ final class ClaudeCodeRunner implements UsesConnections
 
             return;
         }
+        if ('stream_event' === ($event['type'] ?? null)) {
+            $this->streamDraft($event, $context);
+
+            return;
+        }
         if ('assistant' !== ($event['type'] ?? null)) {
             return;
         }
@@ -231,6 +238,30 @@ final class ClaudeCodeRunner implements UsesConnections
                 $context->emit('message', trim((string) $block['text']));
             }
         }
+    }
+
+    /**
+     * The reply as it is written: each model message starts a fresh draft, its text blocks are appended as they stream.
+     * A subagent's own messages (parent_tool_use_id set) are not the reply and are skipped.
+     *
+     * @param array<string, mixed> $event
+     */
+    private function streamDraft(array $event, RunContext $context): void
+    {
+        if (null !== ($event['parent_tool_use_id'] ?? null)) {
+            return;
+        }
+        $inner = (array) ($event['event'] ?? []);
+        match ($inner['type'] ?? null) {
+            'message_start' => $context->emit('draft_reset', ''),
+            'content_block_start' => 'text' === ($inner['content_block']['type'] ?? null) && ($inner['index'] ?? 0) > 0
+                ? $context->emit('delta', "\n\n")
+                : null,
+            'content_block_delta' => 'text_delta' === ($inner['delta']['type'] ?? null) && '' !== (string) ($inner['delta']['text'] ?? '')
+                ? $context->emit('delta', (string) $inner['delta']['text'])
+                : null,
+            default => null,
+        };
     }
 
     private function describeTool(string $name, array $input): string

@@ -14,6 +14,7 @@ use Symfony\AI\Agent\Toolbox\FaultTolerantToolbox;
 use Symfony\AI\Platform\Message\Message;
 use Symfony\AI\Platform\Message\MessageBag;
 use Symfony\AI\Platform\PlatformInterface;
+use Symfony\AI\Platform\Result\Stream\Delta\TextDelta;
 use Symfony\AI\Platform\TokenUsage\TokenUsageInterface;
 use Symfony\Component\DependencyInjection\Attribute\AutowireLocator;
 use Symfony\Component\DependencyInjection\ServiceLocator;
@@ -89,12 +90,27 @@ final class SymfonyAiRunner implements UsesConnections
             );
 
             // Tools run while the result is consumed, so the whole call happens as the agent.
+            // Streamed, so the reply can be shown as it is written: every model round (after a tool call) starts a fresh draft.
             [$output, $usage] = $this->currentAgent->runAs($context->agent, function () use ($agent, $context) {
-                $execution = $agent->call($this->messages($context))->onProgress(
-                    static fn (Progress $p) => $context->emit($p->getStage(), $p->getMessage()),
-                );
+                $execution = $agent->call($this->messages($context), ['stream' => true])->onProgress(
+                    static function (Progress $p) use ($context): void {
+                        if (Progress::STAGE_DELTA === $p->getStage()) {
+                            $delta = $p->getPayload();
+                            if ($delta instanceof TextDelta && '' !== $delta->getText()) {
+                                $context->emit('delta', $delta->getText());
+                            }
 
-                return [$execution->getContent(), $execution->getMetadata()->get('token_usage')];
+                            return;
+                        }
+                        if (Progress::STAGE_MODEL_REQUEST === $p->getStage()) {
+                            $context->emit('draft_reset', '');
+                        }
+                        $context->emit($p->getStage(), $p->getMessage());
+                    },
+                );
+                $content = $execution->getResult()->getContent();
+
+                return [$content, $execution->getMetadata()->get('token_usage')];
             }, $context->conversationId);
 
             return new RunResult(

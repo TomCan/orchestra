@@ -163,6 +163,11 @@ final class ClaudeCodeRunnerTest extends TestCase
             cat >/dev/null
             echo '{"type":"system","subtype":"init","session_id":"s-1"}'
             echo '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"mcp__orchestra__create_task","input":{"title":"Write docs"}}]}}'
+            echo '{"type":"stream_event","parent_tool_use_id":null,"event":{"type":"message_start","message":{}}}'
+            echo '{"type":"stream_event","parent_tool_use_id":null,"event":{"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}}'
+            echo '{"type":"stream_event","parent_tool_use_id":null,"event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"All "}}}'
+            echo '{"type":"stream_event","parent_tool_use_id":"toolu_1","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"subagent"}}}'
+            echo '{"type":"stream_event","parent_tool_use_id":null,"event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"done."}}}'
             echo '{"type":"assistant","message":{"content":[{"type":"text","text":"All done."}]}}'
             printf '%s' '{"total_cost_usd":0.5,"type":"result","is_error":false,"result":"All done.","session_id":"s-1","duration_ms":1200,"usage":{"input_tokens":3,"output_tokens":4}}'
             SH);
@@ -189,6 +194,10 @@ final class ClaudeCodeRunnerTest extends TestCase
             ['started', 'Claude Code started'],
             ['session', 'Session ready'],
             ['tool_call', 'create_task: Write docs'],
+            // The reply as it is written; a subagent's text is not part of it.
+            ['draft_reset', ''],
+            ['delta', 'All '],
+            ['delta', 'done.'],
             ['message', 'All done.'],
         ], $events);
         self::assertSame(RunStatus::Succeeded, $result->status, (string) $result->error);

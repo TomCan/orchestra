@@ -3,7 +3,8 @@
 {% block title %}{{ conversation.title }} · Orchestra{% endblock %}
 
 {% block head %}
-    {% if conversation.status.value == 'working' %}<meta http-equiv="refresh" content="3">{% endif %}
+    {# The thread polls its live part while the agent works; without JavaScript the page reloads instead. #}
+    {% if conversation.status.value == 'working' %}<noscript><meta http-equiv="refresh" content="3"></noscript>{% endif %}
 {% endblock %}
 
 {% block body %}

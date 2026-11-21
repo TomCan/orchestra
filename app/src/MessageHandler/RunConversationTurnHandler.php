@@ -21,6 +21,8 @@ final class RunConversationTurnHandler
     /** Without a reset time: 15 minutes, doubling per consecutive park, at most 4 hours. */
     private const BACKOFF_MINUTES = 15;
     private const BACKOFF_MAX_MINUTES = 240;
+    /** Progress (and the streamed draft) is saved at most this often; the page polls about once a second. */
+    private const FLUSH_INTERVAL_NS = 500_000_000;
 
     public function __construct(
         private readonly EntityManagerInterface $em,
@@ -54,9 +56,15 @@ final class RunConversationTurnHandler
         $conversation->beginRun();
         $this->em->flush();
         $lastFlush = hrtime(true);
+        // 'delta' and 'draft_reset' carry the reply as it is written, the page polls it (conversation_live).
         $onEvent = function (string $type, string $message) use ($conversation, &$lastFlush): void {
-            'heartbeat' === $type ? $conversation->heartbeat() : $conversation->logActivity($type, $message);
-            if (hrtime(true) - $lastFlush >= 1_000_000_000) {
+            match ($type) {
+                'heartbeat' => $conversation->heartbeat(),
+                'delta' => $conversation->appendDraft($message),
+                'draft_reset' => $conversation->resetDraft(),
+                default => $conversation->logActivity($type, $message),
+            };
+            if (hrtime(true) - $lastFlush >= self::FLUSH_INTERVAL_NS) {
                 $this->em->flush();
                 $lastFlush = hrtime(true);
             }

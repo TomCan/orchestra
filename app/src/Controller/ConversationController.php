@@ -66,6 +66,21 @@ final class ConversationController extends AbstractController
         ]);
     }
 
+    /**
+     * The changing part of a working conversation (progress, the reply being written), polled by the page while the agent
+     * runs. 204 once the run is over: the page then reloads for the final state.
+     */
+    #[Route('/conversations/{id}/live', name: 'conversation_live', requirements: ['id' => '\d+'], methods: ['GET'])]
+    public function live(Conversation $conversation): Response
+    {
+        $response = ConversationStatus::Working === $conversation->getStatus()
+            ? $this->render('conversation/_live.html.twig', ['conversation' => $conversation])
+            : new Response(null, Response::HTTP_NO_CONTENT);
+        $response->headers->set('Cache-Control', 'no-store');
+
+        return $response;
+    }
+
     #[Route('/conversations/{id}/messages', name: 'conversation_say', requirements: ['id' => '\d+'], methods: ['POST'])]
     public function say(Conversation $conversation, Request $request): Response
     {

@@ -89,30 +89,8 @@
 {{ wk.wakeup_cards(wakeups[0] ?? []) }}
 
 {% if conversation.status.value == 'working' %}
-    {% set beat = conversation.heartbeatAt %}
-    <div class="card run-progress{% if conversation.stalled %} run-stalled{% endif %}">
-        <strong>{{ conversation.agent.name }} is working&hellip;</strong>
-        <span class="muted">
-            {% if conversation.runStartedAt %}running for {{ run_age(conversation.runStartedAt) }}{% else %}waiting in the queue{% endif %}
-            {% if beat %}· last sign of life {{ run_age(beat) }} ago{% endif %}
-        </span>
-        {% if conversation.stalled %}
-            <p>
-                {% if conversation.runStartedAt %}No sign of life from the worker for over a minute, it has probably crashed or been stopped.
-                {% else %}Nobody has picked this up yet. Is <code>bin/console messenger:consume runs</code> running?{% endif %}
-            </p>
-            <form method="post" action="{{ path('conversation_stop', {id: conversation.id}) }}">
-                <input type="hidden" name="_token" value="{{ csrf_token('conversation-stop-' ~ conversation.id) }}">
-                <button type="submit" class="secondary">Stop waiting</button>
-            </form>
-        {% endif %}
-        {% if conversation.activity %}
-            <ul class="run-activity">
-                {% for entry in conversation.activity %}
-                    <li class="activity-{{ entry.type }}"><span class="muted">{{ entry.at|date('H:i:s') }}</span> {{ entry.text }}</li>
-                {% endfor %}
-            </ul>
-        {% endif %}
+    <div id="run-live" data-url="{{ path('conversation_live', {id: conversation.id}) }}">
+        {% include 'conversation/_live.html.twig' %}
     </div>
 {% elseif conversation.status.value == 'parked' %}
     {% set resume = conversation.resumeAt %}
@@ -157,9 +135,31 @@
         } else if (saved || end.hasAttribute('data-autoscroll')) {
             end.scrollIntoView({block: 'end'});
         }
+        function atEnd() { return end.getBoundingClientRect().bottom <= window.innerHeight + 120; }
         window.addEventListener('pagehide', function () {
-            var atEnd = end.getBoundingClientRect().bottom <= window.innerHeight + 120;
-            try { sessionStorage.setItem(key, JSON.stringify({y: window.scrollY, atEnd: atEnd})); } catch (e) {}
+            try { sessionStorage.setItem(key, JSON.stringify({y: window.scrollY, atEnd: atEnd()})); } catch (e) {}
         });
+
+        // While the agent works: poll the live part (progress and the reply being written) instead of reloading the page,
+        // and reload once when the run is over (204), unless a section of the page is being edited.
+        var live = document.getElementById('run-live');
+        if (!live) { return; }
+        function finish() {
+            document.querySelector('[data-section].editing') ? setTimeout(finish, 1000) : location.reload();
+        }
+        (function poll() {
+            setTimeout(function () {
+                fetch(live.dataset.url, {cache: 'no-store', headers: {'Accept': 'text/html'}}).then(function (response) {
+                    if (response.status === 204) { return finish(); }
+                    if (!response.ok) { return poll(); }
+                    return response.text().then(function (html) {
+                        var follow = atEnd();
+                        live.innerHTML = html;
+                        if (follow) { end.scrollIntoView({block: 'end'}); }
+                        poll();
+                    });
+                }, poll);
+            }, 1000);
+        })();
     })();
 </script>

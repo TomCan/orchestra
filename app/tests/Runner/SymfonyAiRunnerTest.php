@@ -126,9 +126,14 @@ final class SymfonyAiRunnerTest extends TestCase
         $_SERVER['TEST_HF_KEY'] = 'hf_secret';
         $requests = [];
         $http = new MockHttpClient(static function (string $method, string $url, array $options) use (&$requests) {
-            $requests[] = [$url, $options['normalized_headers']['authorization'][0] ?? null, $options['normalized_headers']['x-project'][0] ?? null];
+            $requests[] = [$url, $options['normalized_headers']['authorization'][0] ?? null, $options['normalized_headers']['x-project'][0] ?? null, json_decode($options['body'], true)['stream'] ?? false];
 
-            return new MockResponse(json_encode(['choices' => [['index' => 0, 'finish_reason' => 'stop', 'message' => ['role' => 'assistant', 'content' => 'Hello from HF']]], 'usage' => ['prompt_tokens' => 3, 'completion_tokens' => 4, 'total_tokens' => 7]]), ['response_headers' => ['content-type' => 'application/json']]);
+            // The reply is streamed, so the page can show it as it is written.
+            return new MockResponse(self::sse([
+                ['choices' => [['index' => 0, 'delta' => ['role' => 'assistant', 'content' => 'Hello ']]]],
+                ['choices' => [['index' => 0, 'delta' => ['content' => 'from HF'], 'finish_reason' => 'stop']]],
+                ['choices' => [], 'usage' => ['prompt_tokens' => 3, 'completion_tokens' => 4, 'total_tokens' => 7]],
+            ])."data: [DONE]\n\n", ['response_headers' => ['content-type' => 'text/event-stream']]);
         });
         $connection = (new Connection(new Company()))->setName('HF')->setBaseUrl('https://router.huggingface.co/v1')
             ->setVariables("# the connection's own variables feed its settings\nHF_KEY=\${TEST_HF_KEY}")->setApiKey('${HF_KEY}')->setHeaders('X-Project: video');
@@ -137,11 +142,18 @@ final class SymfonyAiRunnerTest extends TestCase
         $runner = new SymfonyAiRunner(new ServiceLocator([]), $this->currentAgent(), $repository, new PlatformFactory(new EnvResolver(), $http, new \App\Inference\PlatformTypes([new \App\Inference\OpenAiCompatiblePlatformType()])), new \App\Skill\ToolboxFactory([], new \App\Skill\ToolSkillRegistry([]), new EnvResolver()));
         $agent = (new Agent(new Company()))->setAdapter('symfony_ai')->setAdapterConfig(['connection' => '7', 'model' => 'org/model']);
 
-        $result = $runner->run(new RunContext($agent, '', 'Hi'));
+        $deltas = [];
+        $result = $runner->run(new RunContext($agent, '', 'Hi', static function (string $type, string $message) use (&$deltas): void {
+            if (\in_array($type, ['delta', 'draft_reset'], true)) {
+                $deltas[] = [$type, $message];
+            }
+        }));
 
         self::assertSame(RunStatus::Succeeded, $result->status, (string) $result->error);
         self::assertSame('Hello from HF', $result->output);
-        self::assertSame(['https://router.huggingface.co/v1/chat/completions', 'Authorization: Bearer hf_secret', 'X-Project: video'], $requests[0]);
+        self::assertSame(4, $result->outputTokens);
+        self::assertSame([['draft_reset', ''], ['delta', 'Hello '], ['delta', 'from HF']], $deltas);
+        self::assertSame(['https://router.huggingface.co/v1/chat/completions', 'Authorization: Bearer hf_secret', 'X-Project: video', true], $requests[0]);
     }
 
     public function testRunsOnAnAnthropicConnection(): void
@@ -151,7 +163,15 @@ final class SymfonyAiRunnerTest extends TestCase
         $http = new MockHttpClient(static function (string $method, string $url, array $options) use (&$requests) {
             $requests[] = [$url, $options['normalized_headers']['x-api-key'][0] ?? null, $options['normalized_headers']['authorization'][0] ?? null];
 
-            return new MockResponse(json_encode(['id' => 'msg_1', 'type' => 'message', 'role' => 'assistant', 'model' => 'claude-sonnet-4-5', 'content' => [['type' => 'text', 'text' => 'Hello from Claude']], 'stop_reason' => 'end_turn', 'usage' => ['input_tokens' => 3, 'output_tokens' => 4]]), ['response_headers' => ['content-type' => 'application/json']]);
+            return new MockResponse(self::sse([
+                ['type' => 'message_start', 'message' => ['id' => 'msg_1', 'type' => 'message', 'role' => 'assistant', 'model' => 'claude-sonnet-4-5', 'content' => [], 'usage' => ['input_tokens' => 3, 'output_tokens' => 0]]],
+                ['type' => 'content_block_start', 'index' => 0, 'content_block' => ['type' => 'text', 'text' => '']],
+                ['type' => 'content_block_delta', 'index' => 0, 'delta' => ['type' => 'text_delta', 'text' => 'Hello ']],
+                ['type' => 'content_block_delta', 'index' => 0, 'delta' => ['type' => 'text_delta', 'text' => 'from Claude']],
+                ['type' => 'content_block_stop', 'index' => 0],
+                ['type' => 'message_delta', 'delta' => ['stop_reason' => 'end_turn'], 'usage' => ['output_tokens' => 4]],
+                ['type' => 'message_stop'],
+            ], true), ['response_headers' => ['content-type' => 'text/event-stream']]);
         });
         // The preset's URL has no /v1; a pasted one with /v1 must work too.
         foreach (['https://api.anthropic.com', 'https://proxy.test/anthropic/v1/'] as $baseUrl) {
@@ -211,6 +231,19 @@ final class SymfonyAiRunnerTest extends TestCase
 
         self::assertSame(RunStatus::Failed, $result->status);
         self::assertStringContainsString('for another harness', (string) $result->error);
+    }
+
+    /**
+     * A server-sent event stream of the given JSON events (named after their type, as Anthropic does, when $named).
+     *
+     * @param list<array<string, mixed>> $events
+     */
+    private static function sse(array $events, bool $named = false): string
+    {
+        return implode('', array_map(
+            static fn (array $e) => ($named ? 'event: '.$e['type']."\n" : '').'data: '.json_encode($e)."\n\n",
+            $events,
+        ));
     }
 
     private function factory(): PlatformFactory

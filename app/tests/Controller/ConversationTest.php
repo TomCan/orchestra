@@ -416,4 +416,39 @@ final class ConversationTest extends WebTestCase
         self::assertSame(ConversationStatus::Idle, $conversation->getStatus());
         self::assertSame(MessageRole::Notice, $conversation->getMessages()->last()->getRole());
     }
+
+    public function testThePagePollsTheReplyAsItIsWrittenUntilTheRunIsOver(): void
+    {
+        $conversation = static::getContainer()->get(Conversations::class)->start($this->agent, 'Start');
+        $conversation->beginRun()->appendDraft('Half **an** ans');
+        $this->em->flush();
+
+        $this->client->request('GET', '/conversations/'.$conversation->getId());
+        self::assertSelectorExists('#run-live[data-url="/conversations/'.$conversation->getId().'/live"]');
+        self::assertSelectorTextContains('#run-live .msg-draft', 'Half an ans');
+
+        $this->client->request('GET', '/conversations/'.$conversation->getId().'/live');
+        self::assertResponseIsSuccessful();
+        self::assertSelectorTextContains('.msg-draft strong', 'an');
+        self::assertSelectorExists('.run-progress');
+        self::assertSelectorNotExists('h1');
+
+        // A new model round (after a tool call) starts a fresh draft; the end of the run clears it.
+        $conversation = $this->em->find(Conversation::class, $conversation->getId());
+        $conversation->resetDraft()->appendDraft('Second round');
+        $this->em->flush();
+        $this->client->request('GET', '/conversations/'.$conversation->getId().'/live');
+        self::assertSelectorTextContains('.msg-draft', 'Second round');
+        self::assertSelectorTextNotContains('.msg-draft', 'Half');
+
+        $conversation = $this->em->find(Conversation::class, $conversation->getId());
+        $conversation->addMessage(MessageRole::Agent, 'Second round, done.');
+        $conversation->endRun()->setStatus(ConversationStatus::Idle);
+        $this->em->flush();
+        self::assertNull($conversation->getDraft());
+        $this->client->request('GET', '/conversations/'.$conversation->getId().'/live');
+        self::assertResponseStatusCodeSame(204);
+        $this->client->request('GET', '/conversations/'.$conversation->getId());
+        self::assertSelectorNotExists('#run-live');
+    }
 }

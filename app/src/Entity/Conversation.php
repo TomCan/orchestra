@@ -68,6 +68,13 @@ class Conversation
     #[ORM\Column(type: 'json')]
     private array $activity = [];
 
+    /**
+     * The reply as the agent is writing it (the current model round), shown live while it works; cleared when the run ends.
+     * The finished reply is stored as a message.
+     */
+    #[ORM\Column(type: 'text', nullable: true)]
+    private ?string $draft = null;
+
     /** @var Collection<int, ConversationMessage> */
     #[ORM\OneToMany(mappedBy: 'conversation', targetEntity: ConversationMessage::class, cascade: ['persist'], orphanRemoval: true)]
     #[ORM\OrderBy(['id' => 'ASC'])]
@@ -122,6 +129,7 @@ class Conversation
     {
         $this->runStartedAt = $this->heartbeatAt = new \DateTimeImmutable();
         $this->activity = [];
+        $this->draft = null;
 
         return $this;
     }
@@ -130,6 +138,7 @@ class Conversation
     {
         $this->runStartedAt = $this->heartbeatAt = null;
         $this->activity = [];
+        $this->draft = null;
 
         return $this;
     }
@@ -186,6 +195,28 @@ class Conversation
         $this->activity = \array_slice($this->activity, -self::ACTIVITY_LIMIT);
 
         return $this;
+    }
+
+    /** Adds a streamed piece of the reply being written. */
+    public function appendDraft(string $text): static
+    {
+        $this->heartbeat();
+        $this->draft = ($this->draft ?? '').$text;
+
+        return $this;
+    }
+
+    /** The agent starts a new model round (e.g. after a tool call): what it writes next replaces the draft. */
+    public function resetDraft(): static
+    {
+        $this->draft = null;
+
+        return $this;
+    }
+
+    public function getDraft(): ?string
+    {
+        return $this->draft;
     }
 
     public function getRunStartedAt(): ?\DateTimeImmutable

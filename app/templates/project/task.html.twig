@@ -4,11 +4,9 @@
 
 {% block head %}
     {% if conversation and conversation.status.value == 'working' %}
-        {# Follow the run; a scripted reload waits while a section is being edited, so typing is never lost. #}
+        {# The thread polls its live part while the agent works (and reloads when it is done, waiting while a section is
+           being edited, so typing is never lost); without JavaScript the page reloads instead. #}
         <noscript><meta http-equiv="refresh" content="3"></noscript>
-        <script>
-            (function tick() { setTimeout(() => document.querySelector('[data-section].editing') ? tick() : location.reload(), 3000); })();
-        </script>
     {% endif %}
     <style>
         .task-layout { display: grid; grid-template-columns: minmax(0, 1fr) 20rem; gap: 2rem; align-items: start; }
