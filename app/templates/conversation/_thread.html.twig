@@ -143,3 +143,23 @@
         }, 10000);
     </script>
 {% endif %}
+
+{# Keep the thread pinned to its latest message across the polling reloads and post-redirect-get round trips:
+   whoever was at the end of the thread (or opens a conversation page) lands at the end again, whoever scrolled up to read stays put. #}
+<div id="thread-end"{% if autoscroll ?? false %} data-autoscroll{% endif %}></div>
+<script>
+    (function () {
+        var end = document.getElementById('thread-end'), key = 'thread-scroll:' + location.pathname, saved = null;
+        if ('scrollRestoration' in history) { history.scrollRestoration = 'manual'; }
+        try { saved = JSON.parse(sessionStorage.getItem(key)); sessionStorage.removeItem(key); } catch (e) {}
+        if (saved && !saved.atEnd) {
+            window.scrollTo(0, saved.y);
+        } else if (saved || end.hasAttribute('data-autoscroll')) {
+            end.scrollIntoView({block: 'end'});
+        }
+        window.addEventListener('pagehide', function () {
+            var atEnd = end.getBoundingClientRect().bottom <= window.innerHeight + 120;
+            try { sessionStorage.setItem(key, JSON.stringify({y: window.scrollY, atEnd: atEnd})); } catch (e) {}
+        });
+    })();
+</script>

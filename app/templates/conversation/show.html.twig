@@ -10,5 +10,5 @@
     <p class="muted"><a href="{{ path('conversation_new', {id: conversation.agent.id}) }}">&larr; {{ conversation.agent.name }}</a></p>
     <h1>{{ conversation.title }}</h1>
 
-    {% include 'conversation/_thread.html.twig' %}
+    {% include 'conversation/_thread.html.twig' with {autoscroll: true} %}
 {% endblock %}
