@@ -11,6 +11,10 @@ parameters:
     app.storage_dir: '%kernel.project_dir%/var/storage'
     # Installed plugins, one directory per plugin (see App\Plugin). Back this up with the database.
     app.plugins_dir: '%kernel.project_dir%/var/plugins'
+    # Working directories of Claude Code agents, one per agent (by uuid). Kept outside the git repository: Claude Code keys
+    # its memory and history by repository, so directories inside it would share them with each other and with development.
+    app.agents_dir: '%env(default:app.default_agents_dir:ORCHESTRA_AGENTS_DIR)%'
+    app.default_agents_dir: '%env(HOME)%/.orchestra/agents'
 
 services:
     # default configuration for services in *this* file

@@ -27,7 +27,8 @@ final class ClaudeCodeRunner implements UsesConnections
         private readonly RunTokenManager $tokens,
         #[Autowire(env: 'ORCHESTRA_URL')]
         private readonly string $publicUrl,
-        #[Autowire('%kernel.project_dir%/var/agents')]
+        /** Where agents get their own working directory: outside the repository, so Claude Code does not share the repository's memory with them. */
+        #[Autowire('%app.agents_dir%')]
         private readonly string $agentsDir,
         private readonly PermissionPolicy $permissions,
         private readonly SkillMaterializer $skills,
@@ -72,7 +73,7 @@ final class ClaudeCodeRunner implements UsesConnections
                 'Auto' => 'auto',
                 'Bypass all permissions' => 'bypassPermissions',
             ]),
-            new ConfigField('workingDir', 'Working directory', help: 'Absolute path; empty = per-agent directory under var/agents'),
+            new ConfigField('workingDir', 'Working directory', help: 'Absolute path; empty = the agent\'s own directory under ~/.orchestra/agents'),
             new ConfigField('maxBudgetUsd', 'Max budget per run (USD)', 'integer', help: 'Optional safety cap'),
         ];
     }
@@ -333,7 +334,7 @@ final class ClaudeCodeRunner implements UsesConnections
     private function workingDir(RunContext $context): string
     {
         $custom = $context->agent->getAdapterConfig()['workingDir'] ?? null;
-        $dir = $custom ?? $this->agentsDir.'/'.$context->agent->getId();
+        $dir = $custom ?? $this->agentsDir.'/'.$context->agent->getUuid()->toRfc4122();
         (new Filesystem())->mkdir($dir);
         // Only in the directory Orchestra owns; a user-chosen directory is left alone (skills still load through MCP).
         $custom || $this->skills->sync($context->agent, $dir);

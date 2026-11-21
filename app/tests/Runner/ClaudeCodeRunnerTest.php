@@ -195,6 +195,12 @@ final class ClaudeCodeRunnerTest extends TestCase
         self::assertSame('All done.', $result->output);
         self::assertSame('s-1', $result->sessionId);
         self::assertSame(0.5, $result->costUsd);
+
+        // The agent works in its own directory, named by its uuid, not by its (reusable) database id.
+        $dir = sys_get_temp_dir().'/'.$agent->getUuid()->toRfc4122();
+        self::assertDirectoryExists($dir);
+        rmdir($dir);
+        self::assertNotEquals($agent->getUuid(), (new Agent(new Company()))->getUuid());
     }
 
     /**

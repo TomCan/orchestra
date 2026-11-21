@@ -44,7 +44,7 @@ A skill is `skills/<folder>/SKILL.md` with YAML frontmatter (`description` requi
 
 - Assigned per agent (`Agent.skills`, checkboxes on the agent form when any skill is installed). Agents cannot assign skills to themselves or others yet.
 - The system prompt lists only key + description of the agent's skills. The agent calls `load_skill(key)` to get the instructions (plus the list of extra files) and `read_skill_file(key, path)` for those files. Both exist as native tools and as MCP tools. An agent can only load skills assigned to it; file reads are confined to the skill folder.
-- Claude Code agents running in the per-agent directory (`var/agents/<id>`) also get the skills copied into `.claude/skills/`. A custom working directory is never written to.
+- Claude Code agents running in the per-agent directory (`~/.orchestra/agents/<uuid>`) also get the skills copied into `.claude/skills/`. A custom working directory is never written to.
 
 ## Tool skills (external MCP servers)
 `mcp_servers/<file>.yaml` declares an MCP server; the key is `<plugin>/<file>`. Assigned per agent (`Agent.toolSkills`, a second checkbox group on the agent form).

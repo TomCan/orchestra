@@ -5,6 +5,8 @@ namespace App\Entity;
 use App\Repository\AgentRepository;
 use App\Runner\HumanRunner;
 use Doctrine\ORM\Mapping as ORM;
+use Symfony\Bridge\Doctrine\Types\UuidType;
+use Symfony\Component\Uid\Uuid;
 use Symfony\Component\Validator\Constraints as Assert;
 
 #[ORM\Entity(repositoryClass: AgentRepository::class)]
@@ -14,6 +16,10 @@ class Agent
     #[ORM\GeneratedValue]
     #[ORM\Column]
     private ?int $id = null;
+
+    /** Stable identity outside the database, e.g. the name of the agent's working directory; never reused, unlike the id after a reset. */
+    #[ORM\Column(type: UuidType::NAME, unique: true)]
+    private Uuid $uuid;
 
     #[ORM\ManyToOne]
     #[ORM\JoinColumn(nullable: false)]
@@ -80,6 +86,7 @@ class Agent
 
     public function __construct(Company $company)
     {
+        $this->uuid = Uuid::v7();
         $this->company = $company;
         $this->createdAt = new \DateTimeImmutable();
     }
@@ -87,6 +94,11 @@ class Agent
     public function getId(): ?int
     {
         return $this->id;
+    }
+
+    public function getUuid(): Uuid
+    {
+        return $this->uuid;
     }
 
     public function getCompany(): Company
