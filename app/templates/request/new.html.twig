@@ -1,0 +1,17 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}New task · Orchestra{% endblock %}
+
+{% block body %}
+    <h1>New task</h1>
+
+    {% if agents is empty %}
+        <p>There is nobody to talk to yet. <a href="{{ path('agent_index') }}">Hire an agent</a> first.</p>
+    {% else %}
+        {{ form_start(form, {attr: {class: 'settings'}}) }}
+            {{ form_row(form.message) }}
+            {{ form_row(form.agent) }}
+            <button type="submit">Send</button>
+        {{ form_end(form) }}
+    {% endif %}
+{% endblock %}

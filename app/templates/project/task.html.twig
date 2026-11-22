@@ -31,7 +31,7 @@
     <div class="task-main">
     {% set url = path('task_show', {id: task.id}) %}
     {% embed '_section.html.twig' with {key: 'details', label: 'Description'} %}{% block view %}
-        {% if task.description %}<p class="msg-body" style="margin:0">{{ task.description }}</p>{% else %}<p class="empty">No description.</p>{% endif %}
+        {% if task.description %}<div class="msg-markdown">{{ task.description|markdown }}</div>{% else %}<p class="empty">No description.</p>{% endif %}
     {% endblock %}{% endembed %}
 
     <h2>Artifacts</h2>
